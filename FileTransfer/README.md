@@ -27,6 +27,8 @@
    loginctl enable-linger "$USER"
    ```
 
+   Служба запускает .NET в режиме без системных данных локализации. Даты и размеры форматирует браузер, поэтому для этой конфигурации на минимальном Debian можно обойтись без ICU.
+
 3. На том же Debian подключи Cloudflare Tunnel и укажи для своего HTTPS-имени адрес приложения `http://127.0.0.1:5070`. Для постоянного имени потребуется домен, подключённый к Cloudflare. На телефоне и основном ноутбуке достаточно браузера. [Создание Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)
 4. Открой HTTPS-адрес на iPhone в Safari и выбери **Поделиться → На экран «Домой» → Открывать как веб-приложение**. В Microsoft Edge на Windows можно установить сайт через меню приложений браузера. [Веб-приложение на iPhone](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios)
 

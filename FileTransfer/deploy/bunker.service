@@ -6,6 +6,7 @@ After=network.target
 Type=simple
 WorkingDirectory=%h/.local/lib/bunker
 Environment=StoragePath=%h/.local/share/bunker
+Environment=DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 ExecStart=%h/.local/lib/bunker/FileTransfer --urls http://127.0.0.1:5070
 Restart=on-failure
 RestartSec=5s
