@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+.artifacts/
+FileTransfer/data/
+FileTransfer/uploads/
+FileTransfer/publish/

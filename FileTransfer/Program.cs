@@ -1,0 +1,171 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
+
+const long maxFileSize = 25 * 1024 * 1024;
+const long maxRequestSize = maxFileSize + 1024 * 1024;
+const string deviceCookie = "bunker_device";
+
+var builder = WebApplication.CreateBuilder(args);
+var storageRoot = Path.GetFullPath(
+    builder.Configuration["StoragePath"] ?? "data", builder.Environment.ContentRootPath);
+var store = new TransferStore(storageRoot);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(storageRoot, "antiforgery-keys")));
+builder.Services.AddAntiforgery(options =>
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto);
+builder.Services.Configure<FormOptions>(options =>
+    options.MultipartBodyLengthLimit = maxRequestSize);
+builder.WebHost.ConfigureKestrel(options =>
+    options.Limits.MaxRequestBodySize = maxRequestSize);
+
+var app = builder.Build();
+app.Logger.LogInformation("Ключ подключения устройств находится в {PairingKeyPath}", store.PairingKeyPath);
+
+app.UseForwardedHeaders();
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseRouting();
+app.Use(async (context, next) =>
+{
+    if (context.GetEndpoint()?.Metadata.GetMetadata<PairedDeviceRequired>() is not null)
+    {
+        var device = CurrentDevice(context);
+        if (device is null)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+        context.Features.Set(device);
+    }
+    await next(context);
+});
+app.UseAntiforgery();
+
+var api = app.MapGroup("/api");
+api.AddEndpointFilter(async (invocation, next) =>
+{
+    invocation.HttpContext.Response.Headers.CacheControl = "no-store";
+    return await next(invocation);
+});
+
+api.MapGet("/session", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var token = antiforgery.GetAndStoreTokens(context);
+    var device = CurrentDevice(context);
+    return Results.Ok(new
+    {
+        device = device is null ? null : new { device.Id, device.Name },
+        token = new { name = token.FormFieldName, value = token.RequestToken }
+    });
+});
+
+api.MapPost("/devices", (
+    [FromForm] string name, [FromForm] string key, HttpContext context) =>
+{
+    name = name.Trim();
+    if (name.Length is < 1 or > 40 || name.Any(char.IsControl))
+        return Error("Имя устройства должно содержать от 1 до 40 символов.", 400);
+
+    if (!CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(key.Trim()), Encoding.UTF8.GetBytes(store.PairingKey)))
+        return Error("Ключ подключения не подошёл.", 403);
+
+    var credential = store.PairDevice(name);
+    context.Response.Cookies.Append(deviceCookie, credential, new CookieOptions
+    {
+        HttpOnly = true,
+        Secure = context.Request.IsHttps,
+        SameSite = SameSiteMode.Strict,
+        MaxAge = TimeSpan.FromDays(365),
+        Path = "/",
+        IsEssential = true
+    });
+    return Results.NoContent();
+});
+
+var paired = api.MapGroup("").WithMetadata(new PairedDeviceRequired());
+
+paired.MapGet("/devices", (HttpContext context) =>
+{
+    var device = CurrentDevice(context);
+    return device is null
+        ? Results.Unauthorized()
+        : Results.Ok(store.GetDevices(device.Id));
+});
+
+paired.MapGet("/inbox", (HttpContext context) =>
+{
+    var device = CurrentDevice(context);
+    return device is null
+        ? Results.Unauthorized()
+        : Results.Ok(store.GetInbox(device.Id));
+});
+
+paired.MapPost("/transfers", async (
+    [FromForm] Guid recipientId, IFormFile file, HttpContext context) =>
+{
+    var sender = CurrentDevice(context);
+    if (sender is null)
+        return Results.Unauthorized();
+
+    if (recipientId == sender.Id || store.FindDevice(recipientId) is null)
+        return Error("Выбери другое подключённое устройство.", 400);
+
+    if (file.Length is <= 0 or > maxFileSize)
+        return Error("Выбери непустой файл размером до 25 МиБ.", 400);
+
+    var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+    name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
+    if (name is "" or "." or "..")
+        name = "file";
+
+    await using var source = file.OpenReadStream();
+    var transfer = await store.SaveAsync(sender, recipientId, name, file.Length, source, context.RequestAborted);
+    return transfer is null
+        ? Error("Хранилище заполнено. Удали несколько полученных файлов и попробуй ещё раз.", 507)
+        : Results.Created($"/api/transfers/{transfer.Id}", new { transfer.Id });
+});
+
+paired.MapGet("/transfers/{id:guid}", (Guid id, HttpContext context) =>
+{
+    var device = CurrentDevice(context);
+    if (device is null)
+        return Results.Unauthorized();
+
+    var download = store.OpenDownload(id, device.Id);
+    return download is null
+        ? Results.NotFound()
+        : Results.File(download.Value.Stream, "application/octet-stream", download.Value.Name,
+            enableRangeProcessing: true);
+});
+
+paired.MapPost("/transfers/{id:guid}/delete", (
+    Guid id, [FromForm] string confirm, HttpContext context) =>
+{
+    var device = CurrentDevice(context);
+    if (device is null)
+        return Results.Unauthorized();
+
+    if (confirm != "delete")
+        return Error("Подтверди удаление.", 400);
+
+    return store.Delete(id, device.Id) ? Results.NoContent() : Results.NotFound();
+});
+
+app.Run();
+
+Device? CurrentDevice(HttpContext context) =>
+    context.Features.Get<Device>() ?? store.Authenticate(context.Request.Cookies[deviceCookie]);
+
+static IResult Error(string message, int status) =>
+    Results.Json(new { message }, statusCode: status);
+
+internal sealed class PairedDeviceRequired;

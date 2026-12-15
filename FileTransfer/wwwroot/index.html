@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#142822">
+  <title>Файлы · Bunker</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="/"><img src="/icon-192.png" width="38" height="38" alt="">Bunker</a>
+      <span id="device-label" class="device" hidden></span>
+      <button id="install" class="secondary" type="button" hidden>Установить</button>
+    </div>
+  </header>
+
+  <main>
+    <h1>Передача файлов</h1>
+    <p id="status" class="status" role="status">Подключаемся к серверу…</p>
+
+    <section id="pairing" class="card" hidden>
+      <h2>Подключить устройство</h2>
+      <p>Придумай имя для этого браузера. Ключ подключения находится на сервере Bunker.</p>
+      <form id="pair-form">
+        <label>Имя устройства
+          <input name="name" placeholder="Например, iPhone" maxlength="40" required>
+        </label>
+        <label>Ключ подключения
+          <input type="password" name="key" autocapitalize="off" spellcheck="false" required>
+        </label>
+        <button type="submit">Подключить</button>
+      </form>
+    </section>
+
+    <div id="workspace" class="workspace" hidden>
+      <section class="card">
+        <h2>Отправить</h2>
+        <form id="send-form">
+          <label>Получатель
+            <select id="recipient" name="recipientId" required></select>
+          </label>
+          <label>Файл до 25 МиБ
+            <input id="file" name="file" type="file" required>
+          </label>
+          <button id="send" type="submit">Отправить файл</button>
+        </form>
+        <p id="send-note" class="hint"></p>
+      </section>
+
+      <section class="card">
+        <div class="section-head">
+          <h2>Входящие</h2>
+          <button id="refresh" class="secondary" type="button">Обновить</button>
+        </div>
+        <p id="empty" class="hint">Когда кто-нибудь отправит сюда файл, он появится в этом списке.</p>
+        <ul id="inbox" class="inbox"></ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
