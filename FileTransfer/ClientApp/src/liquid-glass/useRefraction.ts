@@ -8,11 +8,11 @@ function prefersFrostedGlass() {
     (/AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent))
 }
 
-export function useRefraction() {
+export function useRefraction(enabled = true) {
   const [effects, setEffects] = useState<Effects | null>(null)
 
   useEffect(() => {
-    if (prefersFrostedGlass() || !window.WebGL2RenderingContext) return
+    if (!enabled || prefersFrostedGlass() || !window.WebGL2RenderingContext) return
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     let active = true
     function update() {
@@ -32,7 +32,7 @@ export function useRefraction() {
       active = false
       reduced.removeEventListener('change', update)
     }
-  }, [])
+  }, [enabled])
 
   return effects
 }

@@ -61,7 +61,8 @@ export function GlassTabs<T extends string>({
   className = '',
   ...aria
 }: GlassTabsProps<T>) {
-  const effects = useRefraction()
+  // Firefox can flash the labels when the moving canvas hands them back to the DOM.
+  const effects = useRefraction(!navigator.userAgent.includes('Firefox/'))
   const vertical = orientation === 'vertical'
   const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? stacked[size] : 'rounded-full'
   return (

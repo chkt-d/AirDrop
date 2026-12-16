@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
+import { GlassButton } from './liquid-glass/glass-button'
 
 interface InstallPromptEvent extends Event {
   prompt(): Promise<unknown>
@@ -28,7 +29,9 @@ export function InstallButton() {
 }
 
 function showDialog(node: HTMLDialogElement | null) {
-  node?.showModal()
+  if (!node) return
+  node.showModal()
+  node.querySelector('h2')?.focus({ preventScroll: true })
 }
 
 type DialogProps = { title: string; children: ReactNode; onClose: () => void }
@@ -37,9 +40,11 @@ export function Dialog({ title, children, onClose }: DialogProps) {
   return (
     <dialog ref={showDialog} aria-labelledby="dialog-title" onClose={onClose}>
       <div className="dialog-heading">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id="dialog-title" tabIndex={-1}>{title}</h2>
         <form method="dialog">
-          <button type="submit" className="icon-button" aria-label="Закрыть"><Icon name="close" /></button>
+          <GlassButton type="submit" className="dialog-close" material="tinted" pull={false} aria-label="Закрыть">
+            <Icon name="close" size={22} />
+          </GlassButton>
         </form>
       </div>
       {children}

@@ -69,7 +69,7 @@ h3 { font-size: 1.08rem; }
 .device span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .signal { flex: none; width: 9px; height: 9px; margin-left: 5px; background: #15ac79; box-shadow: 0 0 0 4px #15ac791a; border-radius: 50%; }
 .offline { background: var(--danger); box-shadow: 0 0 0 4px #be243e1a; }
-.top button, .secondary, .download, .dialog-heading button {
+.top button, .secondary, .download {
   min-height: 44px;
   background: #ffffff70;
   border: 1px solid #ffffff85;
@@ -186,9 +186,19 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 .dropzone + .error { margin-top: 10px; }
 
 /* Inbox and previews */
-.inbox { min-height: 389px; }
+/* The mounted form sets the panel height, even with a long inbox or a resized draft. */
+.transfer-panes { position: relative; }
+.send-pane[inert] { visibility: hidden; }
+.inbox { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .inbox > .row { padding: 8px 4px 18px; }
-.files { list-style: none; padding: 0; }
+.files {
+  list-style: none;
+  padding: 0 8px 6px;
+  margin-inline: -8px;
+  overflow-y: auto;
+  scroll-padding-block: 6px;
+  scrollbar-width: thin;
+}
 .files li, .selected-file { display: flex; align-items: center; gap: 12px; width: 100%; }
 .files li { padding: 17px 0; border-top: 1px solid var(--line); }
 .file-icon { flex: none; border-radius: 15px; }
@@ -204,7 +214,9 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 .actions { display: flex; gap: 4px; margin-right: -6px; }
 .icon-button { width: 44px; height: 44px; flex: none; border-radius: 50%; color: var(--muted); }
 .download { color: var(--blue); }
-.empty, .connecting { text-align: center; display: flex; gap: 12px; align-items: center; flex-direction: column; justify-content: center; min-height: 290px; }
+.empty, .connecting { text-align: center; display: flex; gap: 12px; align-items: center; flex-direction: column; justify-content: center; }
+.empty { flex: 1; }
+.connecting { min-height: 290px; }
 .empty > svg { background: #ffffff68; box-shadow: var(--glass); color: var(--blue); padding: 17px; width: 80px; height: 80px; border-radius: 28px; margin-bottom: 6px; }
 .empty p { max-width: 28ch; color: var(--muted); }
 .spinner { width: 20px; height: 20px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
@@ -214,6 +226,7 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 /* Dialogs and notifications */
 dialog, .toast { background-color: #edf5ffc9; }
 dialog {
+  background-color: #edf5fff5;
   width: min(450px, calc(100% - 32px));
   max-height: 85svh;
   padding: 26px;
@@ -223,6 +236,30 @@ dialog {
 }
 dialog::backdrop { background: #1b305a42; -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); }
 .dialog-heading, .dialog-actions { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.dialog-heading h2:focus { outline: none; }
+.dialog-heading form { display: flex; }
+.dialog-close {
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #233554;
+  background-color: #e2edfb99;
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  backdrop-filter: blur(14px) saturate(155%);
+  box-shadow: var(--glass), inset 0 -3px 6px #7f9ec333;
+}
+.dialog-close:not([data-glass-ready])::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  background: linear-gradient(155deg, #fff, transparent 52%, #ffffff96);
+  z-index: -1;
+}
+.dialog-close svg { stroke-width: 2.3; }
+.dialog-close:active { scale: .96; }
 .dialog-actions { margin-top: 24px; }
 dialog h3 { margin-top: 22px; }
 dialog p { color: #415573; margin-top: 12px; }
@@ -251,7 +288,7 @@ dialog code { font-size: .92em; color: var(--blue); }
 .toast > svg { color: #058563; }
 .toast.is-error > svg { color: var(--danger); }
 @media (hover: hover) {
-  .top button:hover, .download:hover, .secondary:hover, .dialog-heading button:hover { background-color: #ffffffbd; }
+  .top button:hover, .download:hover, .secondary:hover, .dialog-close:hover { background-color: #ffffffbd; }
   .delete:hover { background: #fff4f8; color: var(--danger); }
   .message-preview:hover, .link:hover, .refresh:hover { text-decoration: underline; }
   .choose:hover img { transform: translateY(-4px) rotate(-4deg); }
@@ -278,7 +315,6 @@ dialog code { font-size: .92em; color: var(--blue); }
   .formats button { font-size: .91rem; }
   .choose, .selection { min-height: 172px; }
   .composer { min-height: 175px; padding: 12px; }
-  .inbox { min-height: 350px; }
   .files li { gap: 9px; }
   .files .file-icon { width: 36px; height: 38px; border-radius: 12px; }
   .actions { gap: 0; }
@@ -302,7 +338,6 @@ dialog code { font-size: .92em; color: var(--blue); }
   .choose, .selection { min-height: 142px; padding-block: 8px; }
   .choose img { height: 66px; width: 82px; }
   .composer { min-height: 145px; }
-  .inbox { min-height: 300px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

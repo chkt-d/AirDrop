@@ -228,14 +228,14 @@ function Workspace({ mailbox, syncError, refreshing, onRefresh, onSend, onDelete
       />
       {syncError && <p className="error" role="alert">{syncError}</p>}
       {mailbox ? (
-        <>
-          <div hidden={incoming}>
+        <div className="transfer-panes">
+          <div className="send-pane" inert={incoming}>
             <SendForm devices={mailbox.devices} onSend={onSend} />
           </div>
           {incoming && (
             <Inbox files={mailbox.files} refreshing={refreshing} onRefresh={onRefresh} onDelete={onDelete} />
           )}
-        </>
+        </div>
       ) : (
         <div className="connecting" role="status">
           {syncError
