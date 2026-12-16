@@ -239,31 +239,6 @@ main {
 .signal { width: 9px; height: 9px; flex: none; border-radius: 50%; background: #278361; box-shadow: 0 0 0 4px #27836115; }
 .signal.offline { background: var(--red); box-shadow: 0 0 0 4px #d8402615; }
 .device span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.views {
-  margin: 23px 0;
-  display: flex;
-  padding: 4px;
-  border-radius: 15px;
-  background: #efece8;
-}
-.views button {
-  flex: 1 1 50%;
-  min-height: 45px;
-  padding: 4px 8px;
-  border-radius: 12px;
-  color: #616171;
-  letter-spacing: -.015em;
-  gap: 8px;
-  font-size: .98rem;
-  font-weight: 610;
-}
-.views [aria-pressed=true] {
-  background: var(--ink);
-  color: white;
-  box-shadow: 0 2px 5px #24253b20;
-}
-.count { min-width: 21px; padding: 1px 5px; background: var(--red); border-radius: 20px; color: white; font-size: .79rem; }
-.views + .error { margin-bottom: 16px; }
 .formats {
   display: flex;
   gap: 20px;
@@ -485,9 +460,6 @@ dialog code { font-size: .92em; color: var(--blue); }
   .control input, .control select { height: 49px; }
   .primary, .secondary { min-height: 51px; }
   .device { font-size: 1.05rem; }
-  .views { margin: 18px 0; }
-  .views button { font-size: .92rem; gap: 5px; padding: 5px 3px; }
-  .views svg { width: 18px; }
   .choose, .selection { min-height: 150px; }
   .composer { min-height: 154px; padding: 12px; }
   .formats { margin-bottom: 9px; gap: 16px; }
@@ -504,7 +476,7 @@ dialog code { font-size: .92em; color: var(--blue); }
 @media (max-width: 380px) {
   main { padding-inline: 12px; }
   .mail { padding-inline: 16px; }
-  .views svg, .files .file-icon { display: none; }
+  .files .file-icon { display: none; }
   .field .row { gap: 6px; }
   .files li { gap: 6px; }
   .dialog-actions .primary svg { display: none; }
@@ -517,7 +489,6 @@ dialog code { font-size: .92em; color: var(--blue); }
   .mail { padding-block: 25px 24px; }
   .intro { margin-block: 8px 18px; }
   .pair-form, .send-form { gap: 15px; }
-  .views { margin-block: 16px; }
   .choose, .selection { min-height: 144px; }
   .choose img { width: 80px; height: auto; }
 }

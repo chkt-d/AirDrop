@@ -3,6 +3,7 @@ import { webLink } from './webLink'
 import type { Device, Payload } from './api'
 import { FileInfo } from './FileInfo'
 import { Icon } from './Icon'
+import { GlassButton } from './liquid-glass/glass-button'
 import letter from './letter.svg'
 import stamp from './stamp.svg'
 
@@ -144,11 +145,11 @@ export function SendForm({ devices, onSend }: SendProps) {
           </div>
         ) : <FilePicker file={file} setFile={setFile} pending={pending} />}
       </div>
-      <button className="primary" type="submit" disabled={pending || !selected || !ready}>
-        {pending ? <><span className="spinner" /> Отправляем…</> : (
-          <><Icon name="send" />{!writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}</>
-        )}
-      </button>
+      <GlassButton className="send-button" type="submit" material="tinted" size="lg" pull={false}
+        disabled={pending || !selected || !ready} aria-busy={pending}
+        icon={pending ? <span className="spinner" /> : <Icon name="send" />} iconPosition="start">
+        {pending ? 'Отправляем…' : !writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}
+      </GlassButton>
     </form>
   )
 }

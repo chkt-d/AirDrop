@@ -1,0 +1,145 @@
+.views, .send-button {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  border-radius: 999px;
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(155%);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.views {
+  margin: 23px 0;
+  display: flex;
+  padding: 5px;
+  gap: 2px;
+  background:
+    linear-gradient(115deg, #8695bd26, #f1ecef66 48%, #c4bccc38),
+    #d8dbe59e;
+  box-shadow:
+    inset 0 1px 3px #35345329,
+    inset 0 -1px 1px #ffffffd9,
+    0 1px 1px #48476514;
+}
+.views [role=radio] {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 6px 3px;
+  border-radius: 999px;
+  color: #40455e;
+  letter-spacing: -.015em;
+  gap: 7px;
+  font-size: .98rem;
+  font-weight: 610;
+  white-space: nowrap;
+  transition: color .18s;
+}
+.views [role=radio][aria-checked=true] { color: #14254a; }
+.views [role=radio] > span:not([data-glass-highlight]) {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 20;
+}
+.view-lens, .views::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: #f9fbffcf;
+  background-image:
+    radial-gradient(ellipse at 74% 112%, #b8d1ff80, transparent 56%),
+    linear-gradient(150deg, #fff 2%, #ffffff50 52%, #f8ebed8c 100%);
+  box-shadow:
+    inset 0 1.5px 1px white, inset 0 -1.5px 1px #ffffffd4,
+    inset 0 -4px 8px #8792bb30, inset 0 0 0 1px #ffffffad,
+    0 1px 2px #4e557532, 0 3px 8px #4e557522;
+}
+/* Slide the frosted highlight between the two equal segments without WebGL. */
+@supports selector(:has(*)) {
+  .views:not(:has(canvas))::before {
+    content: '';
+    inset: 5px auto 5px 5px;
+    width: calc(50% - 6px);
+    transition: transform .26s cubic-bezier(.2,.8,.2,1);
+  }
+  .views:has([role=radio]:last-of-type[aria-checked=true])::before {
+    transform: translateX(calc(100% + 2px));
+  }
+  .views:not(:has(canvas)) .view-lens { opacity: 0; }
+}
+.views[data-glass-moving] .view-lens { opacity: 0; }
+.views[data-glass-traveling] [role=radio] { color: #40455e; transition: none; }
+.views .count {
+  min-width: 21px;
+  padding: 1px 5px;
+  background: #c3321c;
+  box-shadow: inset 0 1px 2px #ff94628f, 0 1px 2px #9f311f36;
+  border-radius: 20px;
+  color: white;
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+.views + .error { margin-bottom: 16px; }
+
+.send-button {
+  min-height: 54px;
+  font-size: 1.05rem;
+  font-weight: 660;
+  letter-spacing: -.01em;
+  padding: 10px 16px;
+  color: white;
+  /* GlassLayer samples a solid tint. Gradients on the host disable refraction. */
+  background-color: #bd301a;
+  box-shadow:
+    inset 0 1px 1px #ffffffb3,
+    inset 0 -2px 3px #78100059,
+    inset 0 0 0 1px #c3321c66,
+    0 4px 12px -4px #b9322073;
+}
+.send-button:not([data-glass-ready])::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(172deg, #ffffff52, transparent 36%),
+    radial-gradient(ellipse at 72% 115%, #ffad7f, transparent 43%),
+    linear-gradient(95deg, #ec46258c, #a821130f 48%, #ae2d25ad);
+  box-shadow: inset 0 1px 1px #ffffffbd, inset 0 -1px 1px #ffffff75;
+  z-index: -1;
+}
+.send-button:disabled:not([aria-busy=true])::after { background: none; }
+.send-button:disabled:not([aria-busy=true]) {
+  color: #66504e;
+  background: linear-gradient(115deg, #f0dad2b3, #f5ebe6c9, #eacdc68a);
+  box-shadow: inset 0 0 0 1px #98483321, inset 0 -3px 6px #b6675021, 0 2px 5px #76423d12;
+}
+.send-button:not(:disabled):active { filter: brightness(.93); }
+.views [role=radio]:focus-visible, .send-button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .views { margin: 18px 0; }
+  .views [role=radio] { font-size: .91rem; gap: 5px; }
+  .views svg { width: 18px; }
+  .send-button { min-height: 52px; }
+}
+@media (max-width: 380px) {
+  .views [role=radio] { font-size: .89rem; }
+  .views [role=radio] svg { display: none; }
+}
+@media (max-height: 720px) {
+  .views { margin-block: 16px; }
+}
+@media (forced-colors: active) {
+  .views [aria-checked=true], .send-button { border: 2px solid ButtonText; }
+}

@@ -4,6 +4,8 @@ import {
   type Device, type Payload, type Session, type Transfer,
 } from './api'
 import { Icon } from './Icon'
+import { GlassTabs } from './liquid-glass/glass-tabs'
+import './liquid-glass/controls.css'
 import { Inbox } from './Inbox'
 import { Help, InstallButton } from './Help'
 import { PairingForm, SendForm } from './TransferForms'
@@ -210,15 +212,22 @@ function Workspace({ device, mailbox, syncError, refreshing, onRefresh, onSend, 
         <span className={syncError ? 'signal offline' : 'signal'} />
         <span title={device.name}>{device.name}</span>
       </h1>
-      <div className="views" role="group" aria-label="Разделы">
-        <button type="button" aria-pressed={!incoming} onClick={() => setIncoming(false)}>
-          <Icon name="send" /> Отправить
-        </button>
-        <button type="button" aria-pressed={incoming} onClick={() => setIncoming(true)}>
-          <Icon name="inbox" /> Входящие
-          {mailbox && mailbox.files.length > 0 && <span className="count">{mailbox.files.length}</span>}
-        </button>
-      </div>
+      <GlassTabs
+        aria-label="Разделы"
+        className="views"
+        size="lg"
+        highlightClassName="view-lens"
+        value={incoming ? 'inbox' : 'send'}
+        onValueChange={value => setIncoming(value === 'inbox')}
+        options={[
+          { value: 'send', label: 'Отправить', icon: <Icon name="send" /> },
+          {
+            value: 'inbox', icon: <Icon name="inbox" />,
+            label: <>Входящие{mailbox && mailbox.files.length > 0 &&
+              <span className="count">{mailbox.files.length}</span>}</>,
+          },
+        ]}
+      />
       {syncError && <p className="error" role="alert">{syncError}</p>}
       {mailbox ? (
         <>
