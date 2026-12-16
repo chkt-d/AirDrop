@@ -1,5 +1,6 @@
 import { useRef, useState, type DragEvent, type FormEvent } from 'react'
-import type { Device } from './api'
+import { webLink } from './webLink'
+import type { Device, Payload } from './api'
 import { FileInfo } from './FileInfo'
 import { Icon } from './Icon'
 import letter from './letter.svg'
@@ -34,7 +35,7 @@ export function PairingForm({ onPair, onHelp, error }: PairingProps) {
         <h1>Подключить<br />устройство</h1>
         <img src={stamp} alt="" width="127" height="104" />
       </div>
-      <p className="intro">Передавай файлы между телефоном и&nbsp;компьютером.</p>
+      <p className="intro">Передавай файлы, текст и ссылки между своими устройствами.</p>
       <form className="pair-form" onSubmit={submit}>
         <label className="field">
           Имя устройства
@@ -67,49 +68,35 @@ export function PairingForm({ onPair, onHelp, error }: PairingProps) {
   )
 }
 
-type SendFileProps = {
+const maxLength = 10000
+
+type SendProps = {
   devices: Device[]
-  onSend: (form: FormData, recipientName: string) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload) => Promise<boolean>
 }
 
-export function SendFileForm({ devices, onSend }: SendFileProps) {
+export function SendForm({ devices, onSend }: SendProps) {
   const [recipient, setRecipient] = useState('')
   const [pending, setPending] = useState(false)
   const [file, setFile] = useState<File | null>(null)
-  const [dragging, setDragging] = useState(false)
-  const [error, setError] = useState('')
-  const picker = useRef<HTMLInputElement>(null)
+  const [writing, setWriting] = useState(false)
+  const [text, setText] = useState('')
   const selected = recipient ? devices.find(device => device.id === recipient)
     : devices.length === 1 ? devices[0] : undefined
-
-  function choose(files: FileList | null) {
-    if (!files?.length) return
-    const next = files[0]
-    if (files.length > 1 || next.size === 0 || next.size > maxFileSize) {
-      setFile(null)
-      setError(files.length > 1 ? 'Выбери один файл.' : next.size === 0
-        ? 'Этот файл пуст. Выбери другой.' : 'Файл слишком большой. Выбери файл до 25 МиБ.')
-      return
-    }
-    setError('')
-    setFile(next)
-  }
-
-  function drop(event: DragEvent) {
-    event.preventDefault()
-    setDragging(false)
-    if (!pending) choose(event.dataTransfer.files)
-  }
+  const overLimit = text.length > maxLength
+  const ready = writing ? !overLimit && !!text.trim() : !!file
+  const link = writing && !overLimit ? webLink(text) : null
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!selected || !file || pending) return
-    const body = new FormData()
-    body.set('recipientId', selected.id)
-    body.set('file', file)
+    const payload = writing ? text : file
+    if (!selected || !ready || !payload || pending) return
     setPending(true)
     try {
-      if (await onSend(body, selected.name)) setFile(null)
+      if (await onSend(selected, payload)) {
+        if (writing) setText('')
+        else setFile(null)
+      }
     } finally {
       setPending(false)
     }
@@ -133,6 +120,71 @@ export function SendFileForm({ devices, onSend }: SendFileProps) {
       {!devices.length && (
         <p className="hint">Открой «Передай» на другом устройстве и подключи его с тем же ключом под другим именем.</p>
       )}
+      <div>
+        <div className="formats" role="group" aria-label="Что отправить">
+          <button type="button" aria-pressed={!writing} disabled={pending} onClick={() => setWriting(false)}>
+            <Icon name="file" size={18} /> Файл
+          </button>
+          <button type="button" aria-pressed={writing} disabled={pending} onClick={() => setWriting(true)}>
+            <Icon name="text" size={18} /> Текст или ссылка
+          </button>
+        </div>
+        {writing ? (
+          <div className="composer">
+            <textarea aria-label="Текст или ссылка" placeholder="Напиши заметку, вставь код или ссылку…"
+              spellCheck={false} autoCorrect="off" autoCapitalize="off" dir="auto" disabled={pending}
+              aria-invalid={overLimit} aria-describedby="length" value={text}
+              onChange={event => setText(event.currentTarget.value)} />
+            <div className="row">
+              {link && <span className="domain" dir="ltr"><Icon name="link" size={16} />{link.hostname}</span>}
+              <span id="length" className={overLimit ? 'over-limit' : undefined}>
+                {overLimit ? 'Сократи текст на ' + (text.length - maxLength) : `${text.length} / 10 000`}
+              </span>
+            </div>
+          </div>
+        ) : <FilePicker file={file} setFile={setFile} pending={pending} />}
+      </div>
+      <button className="primary" type="submit" disabled={pending || !selected || !ready}>
+        {pending ? <><span className="spinner" /> Отправляем…</> : (
+          <><Icon name="send" />{!writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}</>
+        )}
+      </button>
+    </form>
+  )
+}
+
+type FilePickerProps = {
+  file: File | null
+  setFile: (value: File | null) => void
+  pending: boolean
+}
+
+function FilePicker({ file, setFile, pending }: FilePickerProps) {
+  const [dragging, setDragging] = useState(false)
+  const [error, setError] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+
+  function choose(files: FileList | null) {
+    if (!files?.length) return
+    const next = files[0]
+    if (files.length > 1 || next.size === 0 || next.size > maxFileSize) {
+      setFile(null)
+      setError(files.length > 1 ? 'Выбери один файл.' : next.size === 0
+        ? 'Этот файл пуст. Выбери другой.' : 'Файл слишком большой. Выбери файл до 25 МиБ.')
+      return
+    }
+    setError('')
+    setFile(next)
+  }
+
+  function drop(event: DragEvent) {
+    event.preventDefault()
+    setDragging(false)
+    if (!pending) choose(event.dataTransfer.files)
+  }
+
+  return (
+    <>
       <input ref={picker} type="file" name="file" hidden disabled={pending} onChange={event => {
         choose(event.currentTarget.files)
         event.currentTarget.value = ''
@@ -165,9 +217,6 @@ export function SendFileForm({ devices, onSend }: SendFileProps) {
         )}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <button className="primary" type="submit" disabled={pending || !selected || !file}>
-        {pending ? <><span className="spinner" /> Отправляем…</> : <><Icon name="send" /> Отправить файл</>}
-      </button>
-    </form>
+    </>
   )
 }

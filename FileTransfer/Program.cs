@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 
 const long maxFileSize = 25 * 1024 * 1024;
+const int maxTextLength = 10000;
 const long maxRequestSize = maxFileSize + 1024 * 1024;
 const string deviceCookie = "bunker_device";
 
@@ -122,7 +123,7 @@ paired.MapGet("/inbox", (HttpContext context) =>
 });
 
 paired.MapPost("/transfers", async (
-    [FromForm] Guid recipientId, IFormFile file, HttpContext context) =>
+    [FromForm] Guid recipientId, IFormFile? file, [FromForm] string? text, HttpContext context) =>
 {
     var sender = CurrentDevice(context);
     if (sender is null)
@@ -131,18 +132,35 @@ paired.MapPost("/transfers", async (
     if (recipientId == sender.Id || store.FindDevice(recipientId) is null)
         return Error("Выбери другое подключённое устройство.", 400);
 
-    if (file.Length is <= 0 or > maxFileSize)
-        return Error("Выбери непустой файл размером до 25 МиБ.", 400);
+    Transfer? transfer;
+    if (file is not null)
+    {
+        if (text is not null)
+            return Error("Отправь файл и текст отдельно.", 400);
+        if (file.Length is <= 0 or > maxFileSize)
+            return Error("Выбери непустой файл размером до 25 МиБ.", 400);
 
-    var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
-    name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
-    if (name is "" or "." or "..")
-        name = "file";
+        var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+        name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
+        if (name is "" or "." or "..")
+            name = "file";
 
-    await using var source = file.OpenReadStream();
-    var transfer = await store.SaveAsync(sender, recipientId, name, file.Length, source, context.RequestAborted);
+        await using var source = file.OpenReadStream();
+        transfer = await store.SaveAsync(sender, recipientId, name, file.Length, source, context.RequestAborted);
+    }
+    else
+    {
+        // Browsers submit textarea line breaks as CRLF in multipart forms.
+        text = text?.Replace("\r\n", "\n");
+        if (string.IsNullOrWhiteSpace(text) || text.Length > maxTextLength)
+            return Error("Введи текст или ссылку длиной до 10 000 символов.", 400);
+
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes(text));
+        transfer = await store.SaveAsync(sender, recipientId, "message.txt", source.Length, source,
+            context.RequestAborted, TextSummary.From(text));
+    }
     return transfer is null
-        ? Error("Хранилище заполнено. Удали несколько полученных файлов и попробуй ещё раз.", 507)
+        ? Error("Хранилище заполнено. Освободи место во входящих и попробуй ещё раз.", 507)
         : Results.Created($"/api/transfers/{transfer.Id}", new { transfer.Id });
 });
 

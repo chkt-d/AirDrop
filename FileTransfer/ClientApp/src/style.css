@@ -264,6 +264,57 @@ main {
 }
 .count { min-width: 21px; padding: 1px 5px; background: var(--red); border-radius: 20px; color: white; font-size: .79rem; }
 .views + .error { margin-bottom: 16px; }
+.formats {
+  display: flex;
+  gap: 20px;
+  margin: -9px 0 11px;
+}
+.formats button {
+  padding: 8px 0;
+  min-height: 43px;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  font-size: .93rem;
+  gap: 6px;
+}
+.formats [aria-pressed=true] { border-color: var(--red); color: var(--ink); }
+.composer {
+  display: flex;
+  flex-direction: column;
+  min-height: 182px;
+  padding: 14px 16px 10px;
+  background: #fffefa;
+  border: 1px solid #d6d3d4;
+  border-radius: 15px;
+}
+.composer:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px #647fbb33; }
+.composer textarea {
+  font: inherit;
+  color: inherit;
+  line-height: 1.45;
+  resize: vertical;
+  background: transparent;
+  outline: 0;
+  border: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100px;
+  flex: auto;
+  tab-size: 4;
+}
+.composer textarea::placeholder { color: #6f7182; }
+.composer .row { color: var(--muted); font-size: .82rem; padding-top: 6px; }
+#length { margin-left: auto; white-space: nowrap; }
+.over-limit { color: var(--press); }
+.domain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--blue);
+}
+.dropzone + .error { margin-top: 12px; }
 .dropzone {
   position: relative;
   border: 2px dashed #c5b9b1;
@@ -296,6 +347,38 @@ main {
 .file-name { text-align: left; text-decoration: underline dotted #777989; text-underline-offset: 3px; }
 .file-icon { display: grid; place-items: center; flex: none; width: 43px; height: 48px; border-radius: 11px; background: #e4e9f4; color: var(--blue); }
 .photo { background: #ffe3d4; color: #b6371e; }
+.note { background: #ffeace; color: #985225; }
+.url { background: #dcefe8; color: #206453; }
+.message-preview {
+  text-align: start;
+  font-weight: 610;
+  font-size: .97rem;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+button.message-preview { white-space: pre-wrap; tab-size: 4; }
+.url-preview { color: var(--blue); -webkit-line-clamp: 2; word-break: break-all; }
+.url-preview svg { margin-right: 5px; vertical-align: -2px; }
+.message-preview:hover { text-decoration: underline; text-underline-offset: 3px; }
+.message-full {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  user-select: text;
+  -webkit-user-select: text;
+  font: .95rem/1.5 ui-monospace, Consolas, monospace;
+  background: #f4eee6;
+  border-radius: 12px;
+  padding: 14px;
+  max-height: 48svh;
+  overflow: auto;
+}
+.open-url { display: grid; place-items: center; }
+.dialog-actions .primary { min-width: 0; }
 .file-info { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .file-info strong { display: block; font-size: .96rem; font-weight: 640; line-height: 1.3; }
 .details { display: flex; flex-wrap: wrap; column-gap: 12px; font-size: .81rem; color: var(--muted); margin-top: 4px; }
@@ -406,6 +489,9 @@ dialog code { font-size: .92em; color: var(--blue); }
   .views button { font-size: .92rem; gap: 5px; padding: 5px 3px; }
   .views svg { width: 18px; }
   .choose, .selection { min-height: 150px; }
+  .composer { min-height: 154px; padding: 12px; }
+  .formats { margin-bottom: 9px; gap: 16px; }
+  .formats button { font-size: .9rem; }
   .choose img { width: 85px; height: auto; }
   .files li { gap: 9px; }
   .file-icon { width: 36px; height: 42px; }
@@ -421,6 +507,8 @@ dialog code { font-size: .92em; color: var(--blue); }
   .views svg, .files .file-icon { display: none; }
   .field .row { gap: 6px; }
   .files li { gap: 6px; }
+  .dialog-actions .primary svg { display: none; }
+  .dialog-actions:has(.open-url) { flex-direction: column-reverse; gap: 8px; }
 }
 @media (max-height: 720px) {
   #root { --header: 68px; }
@@ -434,7 +522,7 @@ dialog code { font-size: .92em; color: var(--blue); }
   .choose img { width: 80px; height: auto; }
 }
 @media (max-height: 720px) and (max-width: 560px) {
-  main { padding-bottom: clamp(20px, 100svh - 544px, 19svh); }
+  main { padding-bottom: clamp(20px, 100svh - 594px, 19svh); }
   .choose { padding: 10px 12px; }
   .selection { padding: 12px; gap: 16px; }
 }

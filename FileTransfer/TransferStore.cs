@@ -4,8 +4,21 @@ using System.Text.Json;
 
 internal sealed record Device(Guid Id, string Name, string TokenHash);
 internal sealed record DeviceOption(Guid Id, string Name);
+internal sealed record TextSummary(string Preview, bool Truncated)
+{
+    // Keep recurring inbox responses small. The original is available via the protected download.
+    public static TextSummary From(string text)
+    {
+        const int limit = 320;
+        if (text.Length <= limit) return new(text, false);
+        var end = char.IsHighSurrogate(text[limit - 1]) ? limit - 1 : limit;
+        return new(text[..end], true);
+    }
+}
+
 internal sealed record Transfer(
-    Guid Id, Guid RecipientId, string SenderName, string Name, long Size, DateTimeOffset SentAt);
+    Guid Id, Guid RecipientId, string SenderName, string Name, long Size, DateTimeOffset SentAt,
+    TextSummary? Message = null);
 
 internal sealed class TransferStore
 {
@@ -102,7 +115,7 @@ internal sealed class TransferStore
     }
 
     public async Task<Transfer?> SaveAsync(Device sender, Guid recipientId, string name, long length,
-        Stream source, CancellationToken cancellationToken)
+        Stream source, CancellationToken cancellationToken, TextSummary? message = null)
     {
         lock (_gate)
         {
@@ -111,7 +124,7 @@ internal sealed class TransferStore
             _reservedBytes += length;
         }
 
-        var transfer = new Transfer(Guid.NewGuid(), recipientId, sender.Name, name, length, DateTimeOffset.UtcNow);
+        var transfer = new Transfer(Guid.NewGuid(), recipientId, sender.Name, name, length, DateTimeOffset.UtcNow, message);
         var staging = Path.Combine(_transfersPath, ".pending-" + transfer.Id.ToString("N"));
         try
         {

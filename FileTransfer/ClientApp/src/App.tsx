@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ApiError, deleteFile, errorMessage, getSession, listDevices, listInbox, pairDevice, sendFile,
-  type Device, type Session, type Transfer,
+  ApiError, deleteTransfer, errorMessage, getSession, listDevices, listInbox, pairDevice, sendTransfer,
+  type Device, type Payload, type Session, type Transfer,
 } from './api'
 import { Icon } from './Icon'
 import { Inbox } from './Inbox'
 import { Help, InstallButton } from './Help'
-import { PairingForm, SendFileForm } from './TransferForms'
+import { PairingForm, SendForm } from './TransferForms'
+import { webLink } from './webLink'
 
 type Mailbox = { devices: Device[]; files: Transfer[] }
 type Notice = { message: string; kind: 'sent' | 'deleted' | 'error' }
@@ -114,12 +115,14 @@ export function App() {
     }
   }
 
-  async function send(body: FormData, recipientName: string) {
+  async function send(recipient: Device, payload: Payload) {
     if (!session) return false
     setNotice(null)
     try {
-      await sendFile(session.token, body)
-      setNotice({ message: `Файл отправлен на «${recipientName}».`, kind: 'sent' })
+      await sendTransfer(session.token, recipient.id, payload)
+      const sent = typeof payload !== 'string' ? 'Файл отправлен'
+        : webLink(payload) ? 'Ссылка отправлена' : 'Текст отправлен'
+      setNotice({ message: `${sent} на «${recipient.name}».`, kind: 'sent' })
       return true
     } catch (error) {
       await reportApiError(error)
@@ -131,9 +134,9 @@ export function App() {
     if (!session) return
     setNotice(null)
     try {
-      await deleteFile(session.token, file.id)
+      await deleteTransfer(session.token, file.id)
       setMailbox(current => current && { ...current, files: current.files.filter(item => item.id !== file.id) })
-      setNotice({ message: 'Файл удалён.', kind: 'deleted' })
+      setNotice({ message: file.message ? 'Сообщение удалено.' : 'Файл удалён.', kind: 'deleted' })
       await refresh(true)
     } catch (error) {
       await reportApiError(error)
@@ -195,7 +198,7 @@ type WorkspaceProps = {
   syncError: string
   refreshing: boolean
   onRefresh: () => void
-  onSend: (form: FormData, recipientName: string) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload) => Promise<boolean>
   onDelete: (file: Transfer) => Promise<void>
 }
 
@@ -207,7 +210,7 @@ function Workspace({ device, mailbox, syncError, refreshing, onRefresh, onSend, 
         <span className={syncError ? 'signal offline' : 'signal'} />
         <span title={device.name}>{device.name}</span>
       </h1>
-      <div className="views" role="group" aria-label="Передача файлов">
+      <div className="views" role="group" aria-label="Разделы">
         <button type="button" aria-pressed={!incoming} onClick={() => setIncoming(false)}>
           <Icon name="send" /> Отправить
         </button>
@@ -220,7 +223,7 @@ function Workspace({ device, mailbox, syncError, refreshing, onRefresh, onSend, 
       {mailbox ? (
         <>
           <div hidden={incoming}>
-            <SendFileForm devices={mailbox.devices} onSend={onSend} />
+            <SendForm devices={mailbox.devices} onSend={onSend} />
           </div>
           {incoming && (
             <Inbox files={mailbox.files} refreshing={refreshing} onRefresh={onRefresh} onDelete={onDelete} />

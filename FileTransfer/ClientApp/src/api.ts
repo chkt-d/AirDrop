@@ -14,7 +14,10 @@ export type Transfer = {
   senderName: string
   size: number
   sentAt: string
+  message?: { preview: string; truncated: boolean } | null
 }
+
+export type Payload = File | string
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -44,10 +47,23 @@ export const getSession = (signal?: AbortSignal) => request<Session>('/session',
 export const listDevices = (signal: AbortSignal) => request<Device[]>('/devices', { signal })
 export const listInbox = (signal: AbortSignal) => request<Transfer[]>('/inbox', { signal })
 export const pairDevice = (token: Session['token'], body: FormData) => post<void>('/devices', token, body)
-export const sendFile = (token: Session['token'], body: FormData) => post<{ id: string }>('/transfers', token, body)
 export const downloadUrl = (id: string) => `/api/transfers/${encodeURIComponent(id)}`
 
-export function deleteFile(token: Session['token'], id: string) {
+export function sendTransfer(token: Session['token'], recipientId: string, payload: Payload) {
+  const body = new FormData()
+  body.set('recipientId', recipientId)
+  if (typeof payload === 'string') body.set('text', payload)
+  else body.set('file', payload)
+  return post<{ id: string }>('/transfers', token, body)
+}
+
+export async function readMessage(id: string, signal: AbortSignal) {
+  const response = await fetch(downloadUrl(id), { signal })
+  if (!response.ok) throw new ApiError(response.status, 'Не удалось открыть сообщение. Обнови входящие.')
+  return response.text()
+}
+
+export function deleteTransfer(token: Session['token'], id: string) {
   const body = new FormData()
   body.set('confirm', 'delete')
   return post<void>(`/transfers/${encodeURIComponent(id)}/delete`, token, body)
