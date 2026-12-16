@@ -1,5 +1,5 @@
 [Unit]
-Description=Bunker file transfer
+Description=Peredai file transfer
 After=network.target
 
 [Service]

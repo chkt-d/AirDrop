@@ -1,35 +1,45 @@
-# Bunker
+# Развёртывание «Передай»
 
-Сайт для передачи файлов между своими устройствами. Каждый браузер подключается к серверу по общему ключу и получает собственную папку входящих. Сервер хранит файлы на диске до удаления получателем. Открытая страница проверяет входящие каждые пять секунд.
+[Локальная разработка](../README.md#разработка) · [План развития](../docs/roadmap.md)
 
-## Запуск на Windows
+## Сборка для Debian
 
-В папке `FileTransfer` выполни `dotnet run` и открой адрес из строки `Now listening on`. Ключ для подключения находится в `data/pairing-key.txt`.
+Из корня репозитория на компьютере с .NET SDK 10 и Node.js выполни:
 
-Для проверки на одном компьютере открой сайт в двух разных браузерах или в обычном и приватном окне. Введи один и тот же ключ и разные имена. После обновления списка выбери второе устройство и отправь ему небольшой файл. Входящие открываются только в браузере получателя. Повторная регистрация под существующим именем возвращает его входящие и отключает прежний браузер.
+```powershell
+dotnet publish FileTransfer/FileTransfer.csproj -c Release -r linux-x64 --self-contained true -o FileTransfer/publish/linux-x64
+```
 
-Файлы и сведения об устройствах сохраняются в `data/`. Предыдущая папка `uploads/` доступна на диске как раньше. Проект исключает обе папки из публикации. Лимит одного файла составляет 25 МиБ, общий лимит входящих — 512 МиБ.
+`dotnet publish` установит зависимости React по lock-файлу, проверит TypeScript и поместит готовый интерфейс в `wwwroot` внутри публикации. На Debian достаточно распаковать готовую сборку. Локальные ключи и файлы из `data/` и `uploads/` исключены.
 
-## Запуск на Debian и доступ из интернета
+## Запуск службы
 
-1. Собери приложение для Linux на основном компьютере. Для сборки со встроенной средой .NET потребуются пакеты среды выполнения при первой публикации.
+На сервере положи сборку в `~/.local/lib/bunker/`, а [bunker.service](deploy/bunker.service) — в `~/.config/systemd/user/`. При обновлении существующей установки останови службу перед заменой сборки.
 
-   ```powershell
-   dotnet publish -c Release -r linux-x64 --self-contained true -o .\publish\linux-x64
-   ```
+```bash
+chmod u+x ~/.local/lib/bunker/FileTransfer
+systemctl --user daemon-reload
+systemctl --user enable bunker.service
+systemctl --user restart bunker.service
+sudo loginctl enable-linger "$USER"
+```
 
-2. Перенеси файлы из `publish/linux-x64` на `bunker` в `~/.local/lib/bunker/`. Шаблон службы `deploy/bunker.service` скопируй в `~/.config/systemd/user/bunker.service`. Служба хранит постоянные данные отдельно, в `~/.local/share/bunker`. На Debian выполни:
+Данные находятся отдельно в `~/.local/share/bunker/`. Там лежат ключ подключения, учётные данные устройств и полученные файлы. Сохраняй этот каталог между обновлениями.
 
-   ```bash
-   chmod +x ~/.local/lib/bunker/FileTransfer
-   systemctl --user daemon-reload
-   systemctl --user enable --now bunker.service
-   loginctl enable-linger "$USER"
-   ```
+## Доступ с телефона
 
-   Служба запускает .NET в режиме без системных данных локализации. Даты и размеры форматирует браузер, поэтому для этой конфигурации на минимальном Debian можно обойтись без ICU.
+Служба слушает `http://127.0.0.1:5070`. Направь на этот адрес Tailscale Funnel и используй выданное HTTPS-имя для обоих устройств. [Документация Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)
 
-3. На том же Debian подключи Cloudflare Tunnel и укажи для своего HTTPS-имени адрес приложения `http://127.0.0.1:5070`. Для постоянного имени потребуется домен, подключённый к Cloudflare. На телефоне и основном ноутбуке достаточно браузера. [Создание Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)
-4. Открой HTTPS-адрес на iPhone в Safari и выбери **Поделиться → На экран «Домой» → Открывать как веб-приложение**. В Microsoft Edge на Windows можно установить сайт через меню приложений браузера. [Веб-приложение на iPhone](https://support.apple.com/guide/iphone/bookmark-a-website-iph42ab2f3a7/ios)
+Обычная установка Tailscale на Linux:
 
-Через туннель соединение с браузером принимает Cloudflare, затем трафик пересылается на домашний Debian. Файлы лежат на Debian. Для доступа должен работать домашний ноутбук и его подключение к интернету. Если сайт закрыт, файл ждёт во входящих до следующего открытия.
+```bash
+sudo tailscale funnel --bg http://127.0.0.1:5070
+```
+
+Если Tailscale запущен пользовательской службой с отдельным сокетом, укажи этот сокет. Для существующей установки проекта:
+
+```bash
+~/.local/bin/tailscale --socket="$XDG_RUNTIME_DIR/bunker-tailscaled.sock" funnel --bg http://127.0.0.1:5070
+```
+
+Ключ для подключения устройств можно прочитать на сервере командой `cat ~/.local/share/bunker/pairing-key.txt`. Используй один ключ и разные имена устройств.

@@ -6,7 +6,6 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-[hidden] { display: none !important; }
 .top { background: #142822; color: #f7fcf5; }
 .top-inner, main { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
 .top-inner { min-height: 68px; display: flex; align-items: center; gap: 16px; }
@@ -14,7 +13,7 @@ body { margin: 0; }
 .brand img { border-radius: 10px; }
 .device { margin-left: auto; padding: 4px 10px; border: 1px solid #617971; border-radius: 8px; overflow-wrap: anywhere; }
 #install { margin-left: auto; }
-.device:not([hidden]) + #install { margin-left: 0; }
+.device + #install { margin-left: 0; }
 main { padding-top: 34px; padding-bottom: 40px; }
 h1, h2, p { margin-top: 0; }
 h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.12; margin-bottom: 12px; }

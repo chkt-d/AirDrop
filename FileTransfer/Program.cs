@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.FileProviders;
 
 const long maxFileSize = 25 * 1024 * 1024;
 const long maxRequestSize = maxFileSize + 1024 * 1024;
@@ -29,8 +30,19 @@ var app = builder.Build();
 app.Logger.LogInformation("Ключ подключения устройств находится в {PairingKeyPath}", store.PairingKeyPath);
 
 app.UseForwardedHeaders();
-app.UseDefaultFiles();
-app.UseStaticFiles();
+var localClientBuild = Path.Combine(app.Environment.ContentRootPath, "ClientApp", "dist");
+if (app.Environment.IsDevelopment() && Directory.Exists(localClientBuild))
+{
+    var clientFiles = new PhysicalFileProvider(localClientBuild);
+    app.Lifetime.ApplicationStopped.Register(clientFiles.Dispose);
+    app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = clientFiles });
+    app.UseStaticFiles(new StaticFileOptions { FileProvider = clientFiles });
+}
+else
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
 app.UseRouting();
 app.Use(async (context, next) =>
 {

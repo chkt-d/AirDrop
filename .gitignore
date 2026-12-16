@@ -4,3 +4,5 @@
 FileTransfer/data/
 FileTransfer/uploads/
 FileTransfer/publish/
+FileTransfer/ClientApp/node_modules/
+FileTransfer/ClientApp/dist/
