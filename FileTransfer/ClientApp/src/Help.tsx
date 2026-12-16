@@ -1,0 +1,68 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { Icon } from './Icon'
+
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<unknown>
+}
+
+export function InstallButton() {
+  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null)
+  useEffect(() => {
+    function offerInstall(event: Event) {
+      event.preventDefault()
+      setPrompt(event as InstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', offerInstall)
+    return () => window.removeEventListener('beforeinstallprompt', offerInstall)
+  }, [])
+
+  if (!prompt) return null
+  return (
+    <button className="install" type="button" aria-label="Установить приложение" onClick={() => {
+      setPrompt(null)
+      void prompt.prompt().catch(() => {})
+    }}>
+      <Icon name="install" /><span>Установить</span>
+    </button>
+  )
+}
+
+function showDialog(node: HTMLDialogElement | null) {
+  node?.showModal()
+}
+
+type DialogProps = { title: string; children: ReactNode; onClose: () => void }
+
+export function Dialog({ title, children, onClose }: DialogProps) {
+  return (
+    <dialog ref={showDialog} aria-labelledby="dialog-title" onClose={onClose}>
+      <div className="dialog-heading">
+        <h2 id="dialog-title">{title}</h2>
+        <form method="dialog">
+          <button type="submit" className="icon-button" aria-label="Закрыть"><Icon name="close" /></button>
+        </form>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+
+export function Help({ topic, onClose }: { topic: 'key' | 'guide'; onClose: () => void }) {
+  const guide = topic === 'guide'
+  return (
+    <Dialog title={guide ? 'Как передать файл' : 'Где взять ключ?'} onClose={onClose}>
+      {guide && (
+        <>
+          <p>Открой «Передай» на обоих устройствах. Дай каждому своё имя и введи один и тот же ключ подключения.</p>
+          <p>Выбери получателя и файл до 25 МиБ. Нажми «Отправить файл». На другом устройстве открой «Входящие» и нажми на значок скачивания.</p>
+          <p>Файл останется на сервере до удаления. Его можно забрать позже, даже из другой сети.</p>
+          <h3>Как установить на iPhone</h3>
+          <p>В Safari открой меню «Поделиться» и выбери «На экран Домой».</p>
+          <h3>Где взять ключ?</h3>
+        </>
+      )}
+      <p>Попроси ключ у владельца сервера. Если ты сам настроил «Передай», открой файл <code>pairing-key.txt</code> в папке данных сервера.</p>
+      {!guide && <p>Для нового устройства выбери другое имя. Если имя уже занято, прежний браузер потеряет доступ к этой регистрации.</p>}
+    </Dialog>
+  )
+}

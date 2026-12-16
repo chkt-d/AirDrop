@@ -3,19 +3,23 @@ import {
   ApiError, deleteFile, errorMessage, getSession, listDevices, listInbox, pairDevice, sendFile,
   type Device, type Session, type Transfer,
 } from './api'
+import { Icon } from './Icon'
 import { Inbox } from './Inbox'
-import { InstallButton } from './InstallButton'
+import { Help, InstallButton } from './Help'
 import { PairingForm, SendFileForm } from './TransferForms'
+
+type Mailbox = { devices: Device[]; files: Transfer[] }
+type Notice = { message: string; kind: 'sent' | 'deleted' | 'error' }
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
-  const [devices, setDevices] = useState<Device[]>([])
-  const [files, setFiles] = useState<Transfer[]>([])
-  const [notice, setNotice] = useState({ message: 'Подключаемся к серверу…', error: false })
+  const [mailbox, setMailbox] = useState<Mailbox | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [syncError, setSyncError] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [help, setHelp] = useState<'key' | 'guide' | null>(null)
   const refreshRequest = useRef<AbortController | null>(null)
   const device = session?.device
-
-  const report = useCallback((message: string, error = false) => setNotice({ message, error }), [])
 
   const loadSession = useCallback(async (signal?: AbortSignal) => {
     const nextSession = await getSession(signal)
@@ -24,55 +28,63 @@ export function App() {
 
   const reportApiError = useCallback(async (error: unknown) => {
     if (error instanceof ApiError && error.status === 401) {
-      setDevices([])
-      setFiles([])
+      refreshRequest.current?.abort()
+      setMailbox(null)
+      setSyncError('')
       setSession(null)
       try {
         await loadSession()
-        report('Подключи это устройство, чтобы продолжить.', true)
+        setNotice({ message: 'Подключи это устройство заново.', kind: 'error' })
       } catch (sessionError) {
-        report(errorMessage(sessionError), true)
+        setNotice({ message: errorMessage(sessionError), kind: 'error' })
       }
     } else {
-      report(errorMessage(error), true)
+      setNotice({ message: errorMessage(error), kind: 'error' })
     }
-  }, [loadSession, report])
+  }, [loadSession])
 
-  const refresh = useCallback(async (showErrors = true) => {
-    if (!showErrors && refreshRequest.current) return
+  const refresh = useCallback(async (manual = false) => {
+    if (!manual && refreshRequest.current) return
     refreshRequest.current?.abort()
     const request = new AbortController()
     refreshRequest.current = request
+    if (manual) setRefreshing(true)
     try {
-      const [nextDevices, nextFiles] = await Promise.all([
-        listDevices(request.signal), listInbox(request.signal),
-      ])
-      if (!request.signal.aborted) {
-        setDevices(nextDevices)
-        setFiles(nextFiles)
-      }
+      const [devices, files] = await Promise.all([listDevices(request.signal), listInbox(request.signal)])
+      if (request.signal.aborted) return
+      setSyncError('')
+      setMailbox(previous => {
+        // Transfer metadata is immutable. Keep the existing UI on unchanged polls.
+        if (previous && previous.files.length === files.length && previous.devices.length === devices.length &&
+          files.every((file, i) => file.id === previous.files[i].id) &&
+          devices.every((item, i) => item.id === previous.devices[i].id && item.name === previous.devices[i].name)
+        ) return previous
+        return { devices, files }
+      })
     } catch (error) {
-      const signedOut = error instanceof ApiError && error.status === 401
-      if (!request.signal.aborted && (showErrors || signedOut)) {
-        await reportApiError(error)
-      }
+      if (request.signal.aborted) return
+      if (error instanceof ApiError && error.status === 401) await reportApiError(error)
+      else setSyncError(errorMessage(error))
     } finally {
-      if (refreshRequest.current === request) refreshRequest.current = null
+      if (refreshRequest.current === request) {
+        refreshRequest.current = null
+        setRefreshing(false)
+      }
     }
   }, [reportApiError])
 
   useEffect(() => {
     const request = new AbortController()
-    loadSession(request.signal)
-      .then(() => { if (!request.signal.aborted) report('') })
-      .catch(error => { if (!request.signal.aborted) report(errorMessage(error), true) })
+    loadSession(request.signal).catch(error => {
+      if (!request.signal.aborted) void reportApiError(error)
+    })
     return () => request.abort()
-  }, [loadSession, report])
+  }, [loadSession, reportApiError])
 
   useEffect(() => {
     if (!device) return
     function refreshVisible() {
-      if (!document.hidden) void refresh(false)
+      if (!document.hidden) void refresh()
     }
     void refresh()
     const interval = window.setInterval(refreshVisible, 5000)
@@ -85,12 +97,18 @@ export function App() {
     }
   }, [device, refresh])
 
+  useEffect(() => {
+    if (!notice || notice.kind === 'error') return
+    const timeout = window.setTimeout(() => setNotice(null), 4200)
+    return () => window.clearTimeout(timeout)
+  }, [notice])
+
   async function pair(body: FormData) {
     if (!session) return
+    setNotice(null)
     try {
       await pairDevice(session.token, body)
       await loadSession()
-      report('Устройство подключено.')
     } catch (error) {
       await reportApiError(error)
     }
@@ -98,10 +116,10 @@ export function App() {
 
   async function send(body: FormData, recipientName: string) {
     if (!session) return false
-    report('Отправляем файл…')
+    setNotice(null)
     try {
       await sendFile(session.token, body)
-      report(`Файл отправлен на «${recipientName}».`)
+      setNotice({ message: `Файл отправлен на «${recipientName}».`, kind: 'sent' })
       return true
     } catch (error) {
       await reportApiError(error)
@@ -111,11 +129,12 @@ export function App() {
 
   async function remove(file: Transfer) {
     if (!session) return
+    setNotice(null)
     try {
       await deleteFile(session.token, file.id)
-      setFiles(current => current.filter(item => item.id !== file.id))
-      report('Файл удалён.')
-      await refresh()
+      setMailbox(current => current && { ...current, files: current.files.filter(item => item.id !== file.id) })
+      setNotice({ message: 'Файл удалён.', kind: 'deleted' })
+      await refresh(true)
     } catch (error) {
       await reportApiError(error)
     }
@@ -123,33 +142,97 @@ export function App() {
 
   return (
     <>
+      <div className="scenery" aria-hidden="true">
+        <div className={notice?.kind === 'sent' ? 'flight sent' : 'flight'} />
+      </div>
       <header className="top">
-        <div className="top-inner">
-          <a className="brand" href="/">
-            <img src="/icon-192.png" width="38" height="38" alt="" />
-            Передай
-          </a>
-          {device && <span className="device">{device.name}</span>}
-          <InstallButton />
-        </div>
+        <a className="brand" href="/">
+          <img src="/mark.svg" width="43" height="38" alt="" />
+          Передай
+        </a>
+        <InstallButton />
+        <button className="help" type="button" onClick={() => setHelp('guide')} aria-label="Помощь">
+          <Icon name="help" size={21} /><span>Помощь</span>
+        </button>
       </header>
       <main>
-        <h1>Передача файлов</h1>
-        <p className={notice.error ? 'status error' : 'status'} role="status">{notice.message}</p>
-        {session && (device ? (
-          <div className="workspace">
-            <SendFileForm devices={devices} onSend={send} onError={message => report(message, true)} />
-            <Inbox files={files} onRefresh={() => void refresh()} onDelete={remove} />
+        <div className="mail">
+          {device ? (
+            <Workspace key={device.id} device={device} mailbox={mailbox} syncError={syncError}
+              refreshing={refreshing} onRefresh={() => void refresh(true)} onSend={send} onDelete={remove} />
+          ) : session ? (
+            <PairingForm onPair={pair} onHelp={() => setHelp('key')} error={notice?.message} />
+          ) : (
+            <div className="connecting" role="status">
+              {notice ? (
+                <>
+                  <Icon name="warn" size={36} />
+                  <p>{notice.message}</p>
+                  <button className="primary" type="button" onClick={() => window.location.reload()}>Повторить</button>
+                </>
+              ) : <><span className="spinner" /> Подключаемся…</>}
+            </div>
+          )}
+        </div>
+        {device && notice && (
+          <div className={`toast is-${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
+            <Icon name={notice.kind === 'error' ? 'warn' : 'check'} />
+            <span>{notice.message}</span>
+            <button type="button" className="icon-button" aria-label="Закрыть сообщение" onClick={() => setNotice(null)}>
+              <Icon name="close" size={18} />
+            </button>
           </div>
-        ) : (
-          <PairingForm onPair={pair} />
-        ))}
-        {!session && notice.error && (
-          <button type="button" className="secondary" onClick={() => window.location.reload()}>
-            Повторить
-          </button>
         )}
       </main>
+      {help && <Help topic={help} onClose={() => setHelp(null)} />}
     </>
+  )
+}
+
+type WorkspaceProps = {
+  device: Device
+  mailbox: Mailbox | null
+  syncError: string
+  refreshing: boolean
+  onRefresh: () => void
+  onSend: (form: FormData, recipientName: string) => Promise<boolean>
+  onDelete: (file: Transfer) => Promise<void>
+}
+
+function Workspace({ device, mailbox, syncError, refreshing, onRefresh, onSend, onDelete }: WorkspaceProps) {
+  const [incoming, setIncoming] = useState(false)
+  return (
+    <section className="workspace">
+      <h1 className="device">
+        <span className={syncError ? 'signal offline' : 'signal'} />
+        <span title={device.name}>{device.name}</span>
+      </h1>
+      <div className="views" role="group" aria-label="Передача файлов">
+        <button type="button" aria-pressed={!incoming} onClick={() => setIncoming(false)}>
+          <Icon name="send" /> Отправить
+        </button>
+        <button type="button" aria-pressed={incoming} onClick={() => setIncoming(true)}>
+          <Icon name="inbox" /> Входящие
+          {mailbox && mailbox.files.length > 0 && <span className="count">{mailbox.files.length}</span>}
+        </button>
+      </div>
+      {syncError && <p className="error" role="alert">{syncError}</p>}
+      {mailbox ? (
+        <>
+          <div hidden={incoming}>
+            <SendFileForm devices={mailbox.devices} onSend={onSend} />
+          </div>
+          {incoming && (
+            <Inbox files={mailbox.files} refreshing={refreshing} onRefresh={onRefresh} onDelete={onDelete} />
+          )}
+        </>
+      ) : (
+        <div className="connecting" role="status">
+          {syncError
+            ? <button className="secondary" type="button" onClick={onRefresh}>Повторить</button>
+            : <><span className="spinner" /> Загружаем устройства…</>}
+        </div>
+      )}
+    </section>
   )
 }
