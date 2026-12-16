@@ -4,8 +4,7 @@ import type { Device, Payload } from './api'
 import { FileInfo } from './FileInfo'
 import { Icon } from './Icon'
 import { GlassButton } from './liquid-glass/glass-button'
-import letter from './letter.svg'
-import stamp from './stamp.svg'
+import folder from './folder.svg'
 
 const maxFileSize = 25 * 1024 * 1024
 
@@ -32,10 +31,8 @@ export function PairingForm({ onPair, onHelp, error }: PairingProps) {
 
   return (
     <section className="pairing">
-      <div className="letterhead">
-        <h1>Подключить<br />устройство</h1>
-        <img src={stamp} alt="" width="127" height="104" />
-      </div>
+      <div className="beacon" aria-hidden="true"><img src="/mark.svg" alt="" width="82" height="82" /></div>
+      <h1>Подключить устройство</h1>
       <p className="intro">Передавай файлы, текст и ссылки между своими устройствами.</p>
       <form className="pair-form" onSubmit={submit}>
         <label className="field">
@@ -61,9 +58,11 @@ export function PairingForm({ onPair, onHelp, error }: PairingProps) {
           </div>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="primary" type="submit" disabled={pending}>
-          {pending ? <><span className="spinner" /> Подключаем…</> : <><Icon name="link" size={22} /> Подключить</>}
-        </button>
+        <GlassButton className="send-button" type="submit" material="tinted" size="lg" pull={false}
+          disabled={pending} aria-busy={pending} iconPosition="start"
+          icon={pending ? <span className="spinner" /> : <Icon name="link" />}>
+          {pending ? 'Подключаем…' : 'Подключить'}
+        </GlassButton>
       </form>
     </section>
   )
@@ -105,10 +104,11 @@ export function SendForm({ devices, onSend }: SendProps) {
 
   return (
     <form className="send-form" onSubmit={submit}>
-      <label className="field">
-        Получатель
-        <span className="control">
+      <label className="recipient control">
+          <span className="recipient-icon">
           <Icon name="devices" size={22} />
+          </span>
+          <span>Получатель</span>
           <select name="recipientId" value={selected?.id ?? ''} required
             onChange={event => setRecipient(event.currentTarget.value)}
             disabled={pending || !devices.length}>
@@ -116,7 +116,6 @@ export function SendForm({ devices, onSend }: SendProps) {
             {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
           </select>
           <Icon name="down" size={18} />
-        </span>
       </label>
       {!devices.length && (
         <p className="hint">Открой «Передай» на другом устройстве и подключи его с тем же ключом под другим именем.</p>
@@ -211,9 +210,9 @@ function FilePicker({ file, setFile, pending }: FilePickerProps) {
           </div>
         ) : (
           <button className="choose" type="button" onClick={() => picker.current?.click()}>
-            <img src={letter} width="100" height="78" alt="" />
+            <img src={folder} width="104" height="84" alt="" />
             <strong>{dragging ? 'Отпусти файл' : 'Выбрать файл'}</strong>
-            <span><span className="drag-tip">Или перетащи сюда. </span>До 25 МиБ</span>
+            <span><span className="drag-tip">Или перетащи сюда · </span>До 25 МиБ</span>
           </button>
         )}
       </div>

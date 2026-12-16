@@ -87,7 +87,7 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
             : `Файл «${confirm.name}»`} исчезнет с сервера. Восстановить его не получится.</p>
           <div className="dialog-actions">
             <button type="button" className="secondary" onClick={() => setConfirm(null)}>Отмена</button>
-            <button type="button" className="primary" onClick={() => void remove(confirm)}>Удалить</button>
+            <button type="button" className="primary danger" onClick={() => void remove(confirm)}>Удалить</button>
           </div>
         </Dialog>
       )}

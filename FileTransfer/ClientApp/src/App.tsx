@@ -147,23 +147,26 @@ export function App() {
 
   return (
     <>
-      <div className="scenery" aria-hidden="true">
-        <div className={notice?.kind === 'sent' ? 'flight sent' : 'flight'} />
-      </div>
       <header className="top">
         <a className="brand" href="/">
-          <img src="/mark.svg" width="43" height="38" alt="" />
+          <img src="/mark.svg" width="39" height="39" alt="" />
           Передай
         </a>
+        {device && (
+          <span className="device" title={device.name}>
+            <span className={syncError ? 'signal offline' : 'signal'} />
+            <span>{device.name}</span>
+          </span>
+        )}
         <InstallButton />
         <button className="help" type="button" onClick={() => setHelp('guide')} aria-label="Помощь">
           <Icon name="help" size={21} /><span>Помощь</span>
         </button>
       </header>
       <main>
-        <div className="mail">
+        <div className="sheet">
           {device ? (
-            <Workspace key={device.id} device={device} mailbox={mailbox} syncError={syncError}
+            <Workspace key={device.id} mailbox={mailbox} syncError={syncError}
               refreshing={refreshing} onRefresh={() => void refresh(true)} onSend={send} onDelete={remove} />
           ) : session ? (
             <PairingForm onPair={pair} onHelp={() => setHelp('key')} error={notice?.message} />
@@ -195,7 +198,6 @@ export function App() {
 }
 
 type WorkspaceProps = {
-  device: Device
   mailbox: Mailbox | null
   syncError: string
   refreshing: boolean
@@ -204,14 +206,10 @@ type WorkspaceProps = {
   onDelete: (file: Transfer) => Promise<void>
 }
 
-function Workspace({ device, mailbox, syncError, refreshing, onRefresh, onSend, onDelete }: WorkspaceProps) {
+function Workspace({ mailbox, syncError, refreshing, onRefresh, onSend, onDelete }: WorkspaceProps) {
   const [incoming, setIncoming] = useState(false)
   return (
-    <section className="workspace">
-      <h1 className="device">
-        <span className={syncError ? 'signal offline' : 'signal'} />
-        <span title={device.name}>{device.name}</span>
-      </h1>
+    <section className="workspace" aria-label="Передача между устройствами">
       <GlassTabs
         aria-label="Разделы"
         className="views"
