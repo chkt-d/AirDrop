@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.FileProviders;
 
-const long maxFileSize = 25 * 1024 * 1024;
+const long maxFileSize = 1024L * 1024 * 1024;
 const int maxTextLength = 10000;
 const long maxRequestSize = maxFileSize + 1024 * 1024;
 const string deviceCookie = "bunker_device";
@@ -138,7 +138,7 @@ paired.MapPost("/transfers", async (
         if (text is not null)
             return Error("Отправь файл и текст отдельно.", 400);
         if (file.Length is <= 0 or > maxFileSize)
-            return Error("Выбери непустой файл размером до 25 МиБ.", 400);
+            return Error("Выбери непустой файл размером до 1 ГиБ.", 400);
 
         var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
         name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
@@ -162,6 +162,31 @@ paired.MapPost("/transfers", async (
     return transfer is null
         ? Error("Хранилище заполнено. Освободи место во входящих и попробуй ещё раз.", 507)
         : Results.Created($"/api/transfers/{transfer.Id}", new { transfer.Id });
+});
+
+paired.MapPost("/uploads/{id:guid}", async (Guid id, [FromForm] Guid recipientId, [FromForm] string name,
+    [FromForm] long size, HttpContext context) =>
+{
+    try { return Results.Ok(await store.StartUploadAsync(id, CurrentDevice(context)!, recipientId, name, size)); }
+    catch (UploadError error) { return Error(error.Message, error.Status); }
+});
+
+paired.MapPost("/uploads/{id:guid}/chunk", async (Guid id, [FromForm] long offset, [FromForm] IFormFile chunk,
+    HttpContext context) =>
+{
+    try { return Results.Ok(await store.WriteChunkAsync(id, CurrentDevice(context)!.Id, offset, chunk, context.RequestAborted)); }
+    catch (UploadError error) { return Error(error.Message, error.Status); }
+});
+
+paired.MapPost("/uploads/{id:guid}/complete", async (Guid id, [FromForm] string confirm, HttpContext context) =>
+{
+    if (confirm != "complete") return Error("Подтверди завершение загрузки.", 400);
+    try
+    {
+        await store.CompleteUploadAsync(id, CurrentDevice(context)!.Id);
+        return Results.Ok(new { id });
+    }
+    catch (UploadError error) { return Error(error.Message, error.Status); }
 });
 
 paired.MapGet("/transfers/{id:guid}", (Guid id, HttpContext context) =>

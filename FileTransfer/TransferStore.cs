@@ -20,9 +20,9 @@ internal sealed record Transfer(
     Guid Id, Guid RecipientId, string SenderName, string Name, long Size, DateTimeOffset SentAt,
     TextSummary? Message = null);
 
-internal sealed class TransferStore
+internal sealed partial class TransferStore
 {
-    private const long StorageLimit = 512 * 1024 * 1024;
+    private const long StorageLimit = 10L * 1024 * 1024 * 1024;
     private readonly object _gate = new();
     private readonly string _devicesPath;
     private readonly string _transfersPath;
@@ -57,6 +57,7 @@ internal sealed class TransferStore
             .Select(directory => JsonSerializer.Deserialize<Transfer>(
                 File.ReadAllText(Path.Combine(directory, "metadata.json")))!)
             .ToDictionary(transfer => transfer.Id);
+        InitializeUploads(root);
     }
 
     public string PairingKeyPath { get; }

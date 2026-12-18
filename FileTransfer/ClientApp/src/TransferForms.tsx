@@ -6,7 +6,7 @@ import { Icon } from './Icon'
 import { GlassButton } from './liquid-glass/glass-button'
 import folder from './folder.svg'
 
-const maxFileSize = 25 * 1024 * 1024
+const maxFileSize = 1024 * 1024 * 1024
 
 type PairingProps = {
   onPair: (form: FormData) => Promise<void>
@@ -72,12 +72,13 @@ const maxLength = 10000
 
 type SendProps = {
   devices: Device[]
-  onSend: (recipient: Device, payload: Payload) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<boolean>
 }
 
 export function SendForm({ devices, onSend }: SendProps) {
   const [recipient, setRecipient] = useState('')
   const [pending, setPending] = useState(false)
+  const [progress, setProgress] = useState(0)
   const [file, setFile] = useState<File | null>(null)
   const [writing, setWriting] = useState(false)
   const [text, setText] = useState('')
@@ -92,8 +93,9 @@ export function SendForm({ devices, onSend }: SendProps) {
     const payload = writing ? text : file
     if (!selected || !ready || !payload || pending) return
     setPending(true)
+    setProgress(0)
     try {
-      if (await onSend(selected, payload)) {
+      if (await onSend(selected, payload, setProgress)) {
         if (writing) setText('')
         else setFile(null)
       }
@@ -147,8 +149,9 @@ export function SendForm({ devices, onSend }: SendProps) {
       <GlassButton className="send-button" type="submit" material="tinted" size="lg" pull={false}
         disabled={pending || !selected || !ready} aria-busy={pending}
         icon={pending ? <span className="spinner" /> : <Icon name="send" />} iconPosition="start">
-        {pending ? 'Отправляем…' : !writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}
+        {pending ? (writing ? 'Отправляем…' : `Отправляем… ${Math.floor(progress * 100)}%`) : !writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}
       </GlassButton>
+      {!pending && file && <p className="hint">Если загрузка прервётся, выбери тот же файл и повтори отправку.</p>}
     </form>
   )
 }
@@ -170,7 +173,7 @@ function FilePicker({ file, setFile, pending }: FilePickerProps) {
     if (files.length > 1 || next.size === 0 || next.size > maxFileSize) {
       setFile(null)
       setError(files.length > 1 ? 'Выбери один файл.' : next.size === 0
-        ? 'Этот файл пуст. Выбери другой.' : 'Файл слишком большой. Выбери файл до 25 МиБ.')
+        ? 'Этот файл пуст. Выбери другой.' : 'Файл слишком большой. Выбери файл до 1 ГиБ.')
       return
     }
     setError('')
@@ -212,7 +215,7 @@ function FilePicker({ file, setFile, pending }: FilePickerProps) {
           <button className="choose" type="button" onClick={() => picker.current?.click()}>
             <img src={folder} width="104" height="84" alt="" />
             <strong>{dragging ? 'Отпусти файл' : 'Выбрать файл'}</strong>
-            <span><span className="drag-tip">Или перетащи сюда · </span>До 25 МиБ</span>
+            <span><span className="drag-tip">Или перетащи сюда · </span>До 1 ГиБ</span>
           </button>
         )}
       </div>

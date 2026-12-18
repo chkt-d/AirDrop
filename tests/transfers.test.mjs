@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -104,4 +104,38 @@ test('Transfers preserve legacy files, isolate recipients and keep text after re
   assert.equal((await sender.post(path + '/delete', { confirm: 'delete' })).status, 404)
   assert.equal((await receiver.post(path + '/delete', { confirm: 'delete' })).status, 204)
   assert.equal((await receiver.get(path)).status, 404)
+
+  const uploadId = randomUUID()
+  const uploadPath = 'uploads/' + uploadId
+  const first = Buffer.alloc(4 * 1024 * 1024, 97)
+  const last = Buffer.from('last chunk')
+  const fields = { recipientId, name: 'large.bin', size: String(first.length + last.length) }
+  assert.equal((await sender.post(uploadPath, fields, false)).status, 400)
+  assert.equal((await sender.post(uploadPath, fields)).status, 200)
+  assert.equal((await receiver.post(uploadPath, { ...fields, recipientId: sender.id })).status, 409)
+  assert.equal((await sender.post(uploadPath + '/chunk', {
+    offset: '0', chunk: new File([first], 'chunk'),
+  })).status, 200)
+  assert.equal((await sender.post(uploadPath + '/chunk', {
+    offset: '0', chunk: new File([first], 'chunk'),
+  })).status, 409)
+  await server.stop()
+  await appendFile(join(storage, 'uploads', uploadId.replaceAll('-', ''), 'content'), 'interrupted')
+  server = await start(storage)
+  const resumed = await (await sender.post(uploadPath, fields)).json()
+  assert.equal(resumed.offset, first.length)
+  assert.deepEqual(resumed.hashes, [createHash('sha256').update(first).digest('hex').toUpperCase()])
+  assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 409)
+  assert.equal((await sender.post(uploadPath + '/chunk', {
+    offset: String(first.length), chunk: new File([last], 'chunk'),
+  })).status, 200)
+  assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 200)
+  assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 200)
+  assert.equal((await (await sender.post(uploadPath, fields)).json()).complete, true)
+  assert.deepEqual(Buffer.from(await (await receiver.get('transfers/' + uploadId)).arrayBuffer()), Buffer.concat([first, last]))
+  assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3 + 1) })).status, 400)
+  for (let index = 0; index < 9; index++) {
+    assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3) })).status, 200)
+  }
+  assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3) })).status, 507)
 })

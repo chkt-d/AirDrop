@@ -117,11 +117,11 @@ export function App() {
     }
   }
 
-  async function send(recipient: Device, payload: Payload) {
+  async function send(recipient: Device, payload: Payload, onProgress: (progress: number) => void) {
     if (!session) return false
     setNotice(null)
     try {
-      await sendTransfer(session.token, recipient.id, payload)
+      await sendTransfer(session.token, session.device!.id, recipient.id, payload, onProgress)
       const sent = typeof payload !== 'string' ? 'Файл отправлен'
         : webLink(payload) ? 'Ссылка отправлена' : 'Текст отправлен'
       setNotice({ message: `${sent} на «${recipient.name}».`, kind: 'sent' })
@@ -202,7 +202,7 @@ type WorkspaceProps = {
   syncError: string
   refreshing: boolean
   onRefresh: () => void
-  onSend: (recipient: Device, payload: Payload) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<boolean>
   onDelete: (file: Transfer) => Promise<void>
 }
 

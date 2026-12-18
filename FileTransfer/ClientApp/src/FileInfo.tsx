@@ -7,6 +7,7 @@ const images = /\.(avif|bmp|gif|heic|heif|jpe?g|png|svg|tiff?|webp)$/i
 export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} Б`
   if (bytes < 1024 * 1024) return `${number.format(bytes / 1024)} КиБ`
+  if (bytes >= 1024 * 1024 * 1024) return `${number.format(bytes / (1024 * 1024 * 1024))} ГиБ`
   return `${number.format(bytes / (1024 * 1024))} МиБ`
 }
 
