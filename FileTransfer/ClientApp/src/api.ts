@@ -50,49 +50,67 @@ export const pairDevice = (token: Session['token'], body: FormData) => post<void
 export const downloadUrl = (id: string) => `/api/transfers/${encodeURIComponent(id)}`
 
 const chunkSize = 4 * 1024 * 1024
+const activeUploadKeys = new Set<string>()
 type UploadStatus = { offset: number; hashes: string[]; complete: boolean }
 
 export async function sendTransfer(token: Session['token'], senderId: string, recipientId: string, payload: Payload,
   onProgress: (progress: number) => void) {
   if (typeof payload !== 'string') {
-    const key = `peredai-upload:${JSON.stringify([senderId, recipientId, payload.name, payload.size])}`
-    let id = localStorage.getItem(key)
-    if (!id) {
-      id = crypto.randomUUID()
-      localStorage.setItem(key, id)
+    const sample = new Blob([payload.slice(0, 65536), payload.slice(Math.max(0, payload.size - 65536))])
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await sample.arrayBuffer()))
+    const fingerprint = Array.from(digest).map(byte => byte.toString(16).padStart(2, '0')).join('')
+    const identity = [senderId, recipientId, payload.name, payload.size]
+    const legacy = `peredai-upload:${JSON.stringify(identity)}`
+    const prefix = `peredai-upload-v2:${JSON.stringify([...identity, fingerprint])}:`
+    const existing = Object.keys(localStorage).filter(key => key.startsWith(prefix) && !activeUploadKeys.has(key)).sort()
+    let key = localStorage.getItem(legacy) && !activeUploadKeys.has(legacy) ? legacy : existing[0]
+    if (!key) {
+      let index = 0
+      while (localStorage.getItem(prefix + index) || activeUploadKeys.has(prefix + index)) index++
+      key = prefix + index
     }
-    const path = `/uploads/${id}`
-    const start = new FormData()
-    start.set('recipientId', recipientId)
-    start.set('name', payload.name)
-    start.set('size', String(payload.size))
-    const status = await post<UploadStatus>(path, token, start)
-    for (let index = 0; index < status.hashes.length; index++) {
-      const bytes = await payload.slice(index * chunkSize, Math.min((index + 1) * chunkSize, payload.size)).arrayBuffer()
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
-        .map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
-      if (hash !== status.hashes[index]) {
-        localStorage.removeItem(key)
-        throw new ApiError(409, 'Файл изменился. Нажми «Отправить файл» ещё раз, чтобы начать заново.')
+    activeUploadKeys.add(key)
+    try {
+      let id = localStorage.getItem(key)
+      if (!id) {
+        id = crypto.randomUUID()
+        localStorage.setItem(key, id)
       }
-    }
-    if (!status.complete) {
-      let offset = status.offset
-      onProgress(offset / payload.size)
-      while (offset < payload.size) {
-        const body = new FormData()
-        body.set('offset', String(offset))
-        body.set('chunk', payload.slice(offset, offset + chunkSize), 'chunk')
-        const result = await post<UploadStatus>(`${path}/chunk`, token, body)
-        offset = result.offset
+      const path = `/uploads/${id}`
+      const start = new FormData()
+      start.set('recipientId', recipientId)
+      start.set('name', payload.name)
+      start.set('size', String(payload.size))
+      const status = await post<UploadStatus>(path, token, start)
+      for (let index = 0; index < status.hashes.length; index++) {
+        const bytes = await payload.slice(index * chunkSize, Math.min((index + 1) * chunkSize, payload.size)).arrayBuffer()
+        const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
+          .map(byte => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
+        if (hash !== status.hashes[index]) {
+          localStorage.removeItem(key)
+          throw new ApiError(409, 'Файл изменился. Нажми «Отправить файл» ещё раз, чтобы начать заново.')
+        }
+      }
+      if (!status.complete) {
+        let offset = status.offset
         onProgress(offset / payload.size)
+        while (offset < payload.size) {
+          const body = new FormData()
+          body.set('offset', String(offset))
+          body.set('chunk', payload.slice(offset, offset + chunkSize), 'chunk')
+          const result = await post<UploadStatus>(`${path}/chunk`, token, body)
+          offset = result.offset
+          onProgress(offset / payload.size)
+        }
+        const finish = new FormData()
+        finish.set('confirm', 'complete')
+        await post<{ id: string }>(`${path}/complete`, token, finish)
       }
-      const finish = new FormData()
-      finish.set('confirm', 'complete')
-      await post<{ id: string }>(`${path}/complete`, token, finish)
+      localStorage.removeItem(key)
+      return { id }
+    } finally {
+      activeUploadKeys.delete(key)
     }
-    localStorage.removeItem(key)
-    return { id }
   }
   const body = new FormData()
   body.set('recipientId', recipientId)

@@ -72,32 +72,54 @@ const maxLength = 10000
 
 type SendProps = {
   devices: Device[]
-  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<string | null>
+}
+
+type SelectedFile = {
+  id: string
+  file: File
+  status: 'ready' | 'sending' | 'sent' | 'error'
+  progress: number
+  error?: string
 }
 
 export function SendForm({ devices, onSend }: SendProps) {
   const [recipient, setRecipient] = useState('')
   const [pending, setPending] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<SelectedFile[]>([])
   const [writing, setWriting] = useState(false)
   const [text, setText] = useState('')
   const selected = recipient ? devices.find(device => device.id === recipient)
     : devices.length === 1 ? devices[0] : undefined
   const overLimit = text.length > maxLength
-  const ready = writing ? !overLimit && !!text.trim() : !!file
+  const ready = writing ? !overLimit && !!text.trim() : files.some(item => item.status !== 'sent')
   const link = writing && !overLimit ? webLink(text) : null
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const payload = writing ? text : file
-    if (!selected || !ready || !payload || pending) return
+    if (!selected || !ready || pending) return
     setPending(true)
-    setProgress(0)
     try {
-      if (await onSend(selected, payload, setProgress)) {
-        if (writing) setText('')
-        else setFile(null)
+      if (writing) {
+        if (await onSend(selected, text, () => {}) === null) setText('')
+      } else {
+        const queue = files.filter(item => item.status !== 'sent')
+        let next = 0
+        async function sendNext() {
+          while (next < queue.length) {
+            const item = queue[next++]
+            const update = (changes: Partial<SelectedFile>) => setFiles(current =>
+              current.map(entry => entry.id === item.id ? { ...entry, ...changes } : entry))
+            update({ status: 'sending', error: undefined })
+            try {
+              const error = await onSend(selected!, item.file, progress => update({ progress }))
+              update(error ? { status: 'error', error } : { status: 'sent', progress: 1 })
+            } catch {
+              update({ status: 'error', error: 'Не удалось отправить файл. Попробуй ещё раз.' })
+            }
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(3, queue.length) }, () => sendNext()))
       }
     } finally {
       setPending(false)
@@ -112,7 +134,10 @@ export function SendForm({ devices, onSend }: SendProps) {
           </span>
           <span>Получатель</span>
           <select name="recipientId" value={selected?.id ?? ''} required
-            onChange={event => setRecipient(event.currentTarget.value)}
+            onChange={event => {
+              setRecipient(event.currentTarget.value)
+              setFiles(current => current.map(item => ({ ...item, status: 'ready', progress: 0, error: undefined })))
+            }}
             disabled={pending || !devices.length}>
             <option value="" disabled>{devices.length ? 'Выбери устройство' : 'Нет других устройств'}</option>
             {devices.map(device => <option key={device.id} value={device.id}>{device.name}</option>)}
@@ -144,40 +169,41 @@ export function SendForm({ devices, onSend }: SendProps) {
               </span>
             </div>
           </div>
-        ) : <FilePicker file={file} setFile={setFile} pending={pending} />}
+        ) : <FilePicker files={files} setFiles={setFiles} pending={pending} />}
       </div>
       <GlassButton className="send-button" type="submit" material="tinted" size="lg" pull={false}
         disabled={pending || !selected || !ready} aria-busy={pending}
         icon={pending ? <span className="spinner" /> : <Icon name="send" />} iconPosition="start">
-        {pending ? (writing ? 'Отправляем…' : `Отправляем… ${Math.floor(progress * 100)}%`) : !writing ? 'Отправить файл' : link ? 'Отправить ссылку' : 'Отправить текст'}
+        {pending ? 'Отправляем…' : !writing ? (files.some(item => item.status === 'error') ? 'Повторить отправку' : files.length > 1 ? 'Отправить файлы' : 'Отправить файл') : link ? 'Отправить ссылку' : 'Отправить текст'}
       </GlassButton>
-      {!pending && file && <p className="hint">Если загрузка прервётся, выбери тот же файл и повтори отправку.</p>}
+      {!pending && files.some(item => item.status === 'error') && <p className="hint">Успешно отправленные файлы не будут отправлены повторно.</p>}
     </form>
   )
 }
 
 type FilePickerProps = {
-  file: File | null
-  setFile: (value: File | null) => void
+  files: SelectedFile[]
+  setFiles: React.Dispatch<React.SetStateAction<SelectedFile[]>>
   pending: boolean
 }
 
-function FilePicker({ file, setFile, pending }: FilePickerProps) {
+function FilePicker({ files, setFiles, pending }: FilePickerProps) {
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const picker = useRef<HTMLInputElement>(null)
 
-  function choose(files: FileList | null) {
-    if (!files?.length) return
-    const next = files[0]
-    if (files.length > 1 || next.size === 0 || next.size > maxFileSize) {
-      setFile(null)
-      setError(files.length > 1 ? 'Выбери один файл.' : next.size === 0
-        ? 'Этот файл пуст. Выбери другой.' : 'Файл слишком большой. Выбери файл до 1 ГиБ.')
-      return
-    }
-    setError('')
-    setFile(next)
+  function choose(list: FileList | null) {
+    if (!list?.length) return
+    const chosen = Array.from(list)
+    const accepted = chosen.filter(file => file.size > 0 && file.size <= maxFileSize)
+    setError(accepted.length === chosen.length ? '' : 'Некоторые файлы не добавлены. Выбери непустые файлы размером до 1 ГиБ.')
+    setFiles(current => {
+      const updated = [...current]
+      for (const file of accepted) {
+        updated.push({ id: crypto.randomUUID(), file, status: 'ready', progress: 0 })
+      }
+      return updated
+    })
   }
 
   function drop(event: DragEvent) {
@@ -188,7 +214,7 @@ function FilePicker({ file, setFile, pending }: FilePickerProps) {
 
   return (
     <>
-      <input ref={picker} type="file" name="file" hidden disabled={pending} onChange={event => {
+      <input ref={picker} type="file" name="file" multiple hidden disabled={pending} onChange={event => {
         choose(event.currentTarget.files)
         event.currentTarget.value = ''
       }} />
@@ -198,24 +224,36 @@ function FilePicker({ file, setFile, pending }: FilePickerProps) {
           if (!pending && event.dataTransfer.types.includes('Files')) setDragging(true)
         }}
         onDragLeave={() => setDragging(false)} onDrop={drop}>
-        {file ? (
+        {files.length ? (
           <div className="selection">
-            <div className="selected-file">
-              <FileInfo name={file.name} size={file.size} />
-              <button className="icon-button" aria-label="Убрать файл" type="button" disabled={pending}
-                onClick={() => setFile(null)}>
-                <Icon name="close" />
-              </button>
-            </div>
+            <ul className="selected-files">
+              {files.map(item => (
+                <li key={item.id}>
+                  <div className="selected-file">
+                    <FileInfo name={item.file.name} size={item.file.size}>
+                      <span className={item.status === 'error' ? 'upload-error' : ''}>
+                        {item.status === 'sending' ? `Отправляем ${Math.floor(item.progress * 100)}%`
+                          : item.status === 'sent' ? 'Отправлен' : item.status === 'error' ? item.error : 'Готов к отправке'}
+                      </span>
+                    </FileInfo>
+                    <button className="icon-button" aria-label={`Убрать ${item.file.name}`} type="button" disabled={pending}
+                      onClick={() => setFiles(current => current.filter(entry => entry.id !== item.id))}>
+                      <Icon name="close" />
+                    </button>
+                  </div>
+                  {item.status === 'sending' && <progress aria-label={`Загрузка ${item.file.name}`} max={1} value={item.progress} />}
+                </li>
+              ))}
+            </ul>
             <button type="button" className="link" disabled={pending} onClick={() => picker.current?.click()}>
-              Выбрать другой файл
+              Добавить файлы
             </button>
           </div>
         ) : (
           <button className="choose" type="button" onClick={() => picker.current?.click()}>
             <img src={folder} width="104" height="84" alt="" />
-            <strong>{dragging ? 'Отпусти файл' : 'Выбрать файл'}</strong>
-            <span><span className="drag-tip">Или перетащи сюда · </span>До 1 ГиБ</span>
+            <strong>{dragging ? 'Отпусти файлы' : 'Выбрать файлы'}</strong>
+            <span><span className="drag-tip">Или перетащи сюда · </span>До 1 ГиБ на файл</span>
           </button>
         )}
       </div>

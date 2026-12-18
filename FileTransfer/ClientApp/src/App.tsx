@@ -117,18 +117,19 @@ export function App() {
     }
   }
 
-  async function send(recipient: Device, payload: Payload, onProgress: (progress: number) => void) {
-    if (!session) return false
+  async function send(recipient: Device, payload: Payload, onProgress: (progress: number) => void): Promise<string | null> {
+    if (!session?.device) return 'Подключи это устройство заново.'
     setNotice(null)
     try {
-      await sendTransfer(session.token, session.device!.id, recipient.id, payload, onProgress)
-      const sent = typeof payload !== 'string' ? 'Файл отправлен'
-        : webLink(payload) ? 'Ссылка отправлена' : 'Текст отправлен'
-      setNotice({ message: `${sent} на «${recipient.name}».`, kind: 'sent' })
-      return true
+      await sendTransfer(session.token, session.device.id, recipient.id, payload, onProgress)
+      if (typeof payload === 'string') {
+        const sent = webLink(payload) ? 'Ссылка отправлена' : 'Текст отправлен'
+        setNotice({ message: `${sent} на «${recipient.name}».`, kind: 'sent' })
+      }
+      return null
     } catch (error) {
-      await reportApiError(error)
-      return false
+      if (typeof payload === 'string' || (error instanceof ApiError && error.status === 401)) await reportApiError(error)
+      return errorMessage(error)
     }
   }
 
@@ -202,7 +203,7 @@ type WorkspaceProps = {
   syncError: string
   refreshing: boolean
   onRefresh: () => void
-  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<boolean>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<string | null>
   onDelete: (file: Transfer) => Promise<void>
 }
 
