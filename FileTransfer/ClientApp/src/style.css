@@ -242,6 +242,13 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 .preview-arrow.next svg { rotate: -90deg; }
 .preview-download { display: grid; margin: 4px -8px -8px; padding: 8px; overflow: clip; }
 .preview-download a { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.shortcut-settings { display: grid; gap: 12px; margin-block: 16px; }
+.shortcut-settings .link { justify-self: center; margin: 0; }
+.shortcut-settings input { padding-right: 10px; text-overflow: ellipsis; }
+.shortcut-instructions { margin-top: 16px; }
+.shortcut-instructions summary { cursor: pointer; color: var(--blue); }
+.shortcut-instructions ol { padding-left: 22px; color: var(--muted); }
+.shortcut-instructions li + li { margin-top: 10px; }
 @media (max-width: 420px) {
   .batch-files li:has(.preview-button) .file-icon { display: none; }
 }

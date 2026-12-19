@@ -53,7 +53,9 @@ export function Dialog({ title, children, onClose, className }: DialogProps) {
   )
 }
 
-export function Help({ topic, onClose }: { topic: 'key' | 'guide'; onClose: () => void }) {
+export function Help({ topic, onClose, onShortcut }: {
+  topic: 'key' | 'guide'; onClose: () => void; onShortcut?: () => void
+}) {
   const guide = topic === 'guide'
   return (
     <Dialog title={guide ? 'Как пользоваться' : 'Где взять ключ?'} onClose={onClose}>
@@ -66,6 +68,7 @@ export function Help({ topic, onClose }: { topic: 'key' | 'guide'; onClose: () =
           <p>Файлы и сообщения остаются на сервере до удаления.</p>
           <h3>Как установить на iPhone</h3>
           <p>В Safari открой меню «Поделиться» и выбери «На экран Домой».</p>
+          {onShortcut && <p><button className="link" type="button" onClick={onShortcut}>Настроить отправку через «Поделиться»</button></p>}
           <h3>Где взять ключ?</h3>
         </>
       )}

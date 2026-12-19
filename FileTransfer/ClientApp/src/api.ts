@@ -50,6 +50,20 @@ export const listInbox = (signal: AbortSignal) => request<Transfer[]>('/inbox', 
 export const pairDevice = (token: Session['token'], body: FormData) => post<void>('/devices', token, body)
 export const downloadUrl = (id: string) => `/api/transfers/${encodeURIComponent(id)}`
 export const batchZipUrl = (id: string) => `/api/batches/${encodeURIComponent(id)}/zip`
+export const getShortcutAccess = (signal: AbortSignal) =>
+  request<{ recipientId: string | null }>('/shortcuts/access', { signal })
+
+export function createShortcutAccess(token: Session['token'], recipientId: string) {
+  const body = new FormData()
+  body.set('recipientId', recipientId)
+  return post<{ key: string }>('/shortcuts/access', token, body)
+}
+
+export function revokeShortcutAccess(token: Session['token']) {
+  const body = new FormData()
+  body.set('confirm', 'revoke')
+  return post<void>('/shortcuts/revoke', token, body)
+}
 
 const chunkSize = 4 * 1024 * 1024
 const activeUploadKeys = new Set<string>()

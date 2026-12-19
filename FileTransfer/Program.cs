@@ -123,6 +123,42 @@ paired.MapGet("/inbox", (HttpContext context) =>
         : Results.Ok(store.GetInbox(device.Id));
 });
 
+paired.MapGet("/shortcuts/access", (HttpContext context) =>
+    Results.Ok(new { RecipientId = store.GetShortcutRecipient(CurrentDevice(context)!) }));
+
+paired.MapPost("/shortcuts/access", ([FromForm] Guid recipientId, HttpContext context) =>
+{
+    var key = store.CreateShortcut(CurrentDevice(context)!, recipientId);
+    return key is null
+        ? Error("Выбери другое подключённое устройство.", 400)
+        : Results.Ok(new { Key = key });
+});
+
+paired.MapPost("/shortcuts/revoke", ([FromForm] string confirm, HttpContext context) =>
+{
+    if (confirm != "revoke") return Error("Подтверди отключение команды.", 400);
+    store.RevokeShortcut(CurrentDevice(context)!);
+    return Results.NoContent();
+});
+
+api.MapPost("/shortcuts/send", async (HttpContext context) =>
+{
+    var access = store.AuthenticateShortcut(context.Request.Headers["X-Peredai-Shortcut"].ToString());
+    if (access is null) return Error("Ключ команды недействителен. Выпусти новый в «Передай».", 401);
+    if (!context.Request.HasFormContentType) return Error("Выбери тело запроса «Форма».", 415);
+
+    IFormCollection form;
+    try { form = await context.Request.ReadFormAsync(context.RequestAborted); }
+    catch (InvalidDataException) { return Error("Проверь формат и размер файла в команде.", 400); }
+    var file = form.Files.GetFile("file");
+    if (file is null || form.Files.Count != 1 || file.Length is <= 0 or > maxFileSize)
+        return Error("Добавь один непустой файл до 1 ГиБ в поле file.", 400);
+
+    var (sender, recipientId) = access.Value;
+    var transfer = await SaveFile(sender, recipientId, file, context.RequestAborted);
+    return TransferResult(transfer);
+});
+
 paired.MapPost("/transfers", async (
     [FromForm] Guid recipientId, IFormFile? file, [FromForm] string? text, HttpContext context) =>
 {
@@ -141,13 +177,7 @@ paired.MapPost("/transfers", async (
         if (file.Length is <= 0 or > maxFileSize)
             return Error("Выбери непустой файл размером до 1 ГиБ.", 400);
 
-        var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
-        name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
-        if (name is "" or "." or "..")
-            name = "file";
-
-        await using var source = file.OpenReadStream();
-        transfer = await store.SaveAsync(sender, recipientId, name, file.Length, source, context.RequestAborted);
+        transfer = await SaveFile(sender, recipientId, file, context.RequestAborted);
     }
     else
     {
@@ -160,9 +190,7 @@ paired.MapPost("/transfers", async (
         transfer = await store.SaveAsync(sender, recipientId, "message.txt", source.Length, source,
             context.RequestAborted, TextSummary.From(text));
     }
-    return transfer is null
-        ? Error("Хранилище заполнено. Освободи место во входящих и попробуй ещё раз.", 507)
-        : Results.Created($"/api/transfers/{transfer.Id}", new { transfer.Id });
+    return TransferResult(transfer);
 });
 
 paired.MapPost("/uploads/{id:guid}", async (Guid id, [FromForm] Guid recipientId, [FromForm] string name,
@@ -294,6 +322,20 @@ app.Run();
 
 Device? CurrentDevice(HttpContext context) =>
     context.Features.Get<Device>() ?? store.Authenticate(context.Request.Cookies[deviceCookie]);
+
+async Task<Transfer?> SaveFile(Device sender, Guid recipientId, IFormFile file, CancellationToken cancellationToken)
+{
+    var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
+    name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
+    if (name is "" or "." or "..") name = "file";
+
+    await using var source = file.OpenReadStream();
+    return await store.SaveAsync(sender, recipientId, name, file.Length, source, cancellationToken);
+}
+
+static IResult TransferResult(Transfer? transfer) => transfer is null
+    ? Error("Хранилище заполнено. Освободи место во входящих и попробуй ещё раз.", 507)
+    : Results.Created($"/api/transfers/{transfer.Id}", new { transfer.Id });
 
 static IResult Error(string message, int status) =>
     Results.Json(new { message }, statusCode: status);

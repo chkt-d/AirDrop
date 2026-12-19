@@ -42,6 +42,7 @@ internal sealed partial class TransferStore
             File.WriteAllText(PairingKeyPath, Convert.ToHexString(RandomNumberGenerator.GetBytes(16)) + Environment.NewLine);
 
         PairingKey = File.ReadAllText(PairingKeyPath).Trim();
+        _shortcutsPath = Path.Combine(root, "shortcuts");
         _devicesPath = Path.Combine(root, "devices.json");
         _devices = File.Exists(_devicesPath)
             ? JsonSerializer.Deserialize<List<Device>>(File.ReadAllText(_devicesPath)) ?? []

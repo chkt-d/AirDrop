@@ -8,6 +8,7 @@ import { GlassTabs } from './liquid-glass/glass-tabs'
 import './liquid-glass/controls.css'
 import { Inbox } from './Inbox'
 import { Help, InstallButton } from './Help'
+import { ShortcutSetup } from './ShortcutSetup'
 import { PairingForm, SendForm } from './TransferForms'
 import { webLink } from './webLink'
 
@@ -20,7 +21,7 @@ export function App() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [syncError, setSyncError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
-  const [help, setHelp] = useState<'key' | 'guide' | null>(null)
+  const [help, setHelp] = useState<'key' | 'guide' | 'shortcut' | null>(null)
   const refreshRequest = useRef<AbortController | null>(null)
   const device = session?.device
 
@@ -192,7 +193,11 @@ export function App() {
           </div>
         )}
       </main>
-      {help && <Help topic={help} onClose={() => setHelp(null)} />}
+      {help === 'shortcut' && device && session && mailbox && (
+        <ShortcutSetup token={session.token} devices={mailbox.devices} onClose={() => setHelp(null)} />
+      )}
+      {(help === 'key' || help === 'guide') && <Help topic={help} onClose={() => setHelp(null)}
+        onShortcut={device && mailbox ? () => setHelp('shortcut') : undefined} />}
     </>
   )
 }
