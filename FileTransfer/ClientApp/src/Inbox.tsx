@@ -4,7 +4,7 @@ import { Dialog } from './Help'
 import { FileInfo, formatSize } from './FileInfo'
 import { Icon } from './Icon'
 import { Message } from './Message'
-import { FilePreview, PreviewButton } from './FilePreview'
+import { FileActions, FilePreview } from './FilePreview'
 import { GlassButton } from './liquid-glass/glass-button'
 
 type InboxProps = {
@@ -98,11 +98,7 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
                   <>
                     <FileInfo name={file.name} size={file.size}>{details}</FileInfo>
                     <div className="actions">
-                      <PreviewButton file={file} onOpen={setPreviewId} />
-                      <a className="icon-button download" href={downloadUrl(file.id)} download
-                        title="Скачать" aria-label={`Скачать ${file.name}`}>
-                        <Icon name="download" />
-                      </a>
+                      <FileActions file={file} onOpen={setPreviewId} />
                       {removeButton}
                     </div>
                   </>
@@ -176,9 +172,7 @@ function BatchDialog({ id, files, onClose, onDelete, onPreview }: {
                 }} />
               <FileInfo name={file.name} size={file.size} />
             </label>
-            <PreviewButton file={file} onOpen={onPreview} />
-            <a className="icon-button download" href={downloadUrl(file.id)} download
-              title="Скачать" aria-label={`Скачать ${file.name}`}><Icon name="download" /></a>
+            <FileActions file={file} onOpen={onPreview} />
             <button type="button" className="icon-button delete" aria-label={`Удалить ${file.name}`}
               onClick={() => onDelete(file)}><Icon name="trash" size={19} /></button>
           </li>

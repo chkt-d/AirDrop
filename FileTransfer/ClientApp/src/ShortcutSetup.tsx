@@ -15,6 +15,7 @@ export function ShortcutSetup({ token, devices, onClose }: {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
   const url = new URL('/api/shortcuts/send', window.location.origin).href
+  const batchUrl = new URL('/api/shortcuts/batch', window.location.origin).href
 
   useEffect(() => {
     const request = new AbortController()
@@ -106,8 +107,22 @@ export function ShortcutSetup({ token, devices, onClose }: {
           <li>Добавь «Повторить для каждого» и подставь «Входные данные команды».</li>
           <li>Внутри повтора добавь «Получить содержимое URL». Вставь адрес отправки и выбери метод <code>POST</code>.</li>
           <li>В заголовках добавь <code>X-Peredai-Shortcut</code> и вставь ключ. Для тела запроса выбери «Форма», добавь поле <code>file</code> типа «Файл» и подставь «Элемент повтора».</li>
-          <li>В «Фото» или «Файлах» выбери нужные файлы и нажми «Поделиться» → «Передай». Каждый файл появится во «Входящих» получателя отдельно.</li>
+          <li>В «Фото» или «Файлах» выбери нужные файлы и нажми «Поделиться» → «Передай».</li>
         </ol>
+      </details>
+      <details className="shortcut-instructions">
+        <summary>Одна пачка на запуск команды</summary>
+        <ol>
+          <li>Перед блоком <strong>Repeat with Each</strong> добавь ещё одно действие <strong>Get Contents of URL</strong>.
+            Вставь адрес <code>{batchUrl}</code>, выбери <code>POST</code> и добавь заголовок <code>X-Peredai-Shortcut</code> с тем же ключом.</li>
+          <li>Внутри повтора, в запросе отправки файла, под <strong>Request Body → Form</strong> добавь поле <code>batchId</code> типа <strong>Text</strong>.</li>
+          <li>В значении <code>batchId</code> нажми <strong>Select Variable</strong> и выбери <strong>Contents of URL</strong> у запроса <code>/batch</code>, который стоит перед повтором. Поле <code>file</code> по-прежнему получает <strong>Repeat Item</strong>.</li>
+        </ol>
+        <p>Старая команда продолжит работать. Файлы без пачки объединяются, если пришли от одного устройства одному получателю в течение минуты.</p>
+        <GlassButton className="batch-action" material="tinted" pull={false} onClick={() => copy(batchUrl, 'Адрес создания пачки скопирован')}>
+          Скопировать адрес создания пачки
+        </GlassButton>
+        {copied === 'Адрес создания пачки скопирован' && <span role="status">{copied}</span>}
       </details>
     </Dialog>
   )

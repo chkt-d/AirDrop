@@ -181,12 +181,11 @@ internal sealed partial class TransferStore
             var directory = UploadDirectory(id);
             if (new FileInfo(Path.Combine(directory, "content")).Length != upload.Size)
                 throw new UploadError("Файл загружен не полностью.", 409);
-            var transfer = new Transfer(upload.Id, upload.RecipientId, upload.SenderName, upload.Name, upload.Size, DateTimeOffset.UtcNow, BatchId: upload.BatchId);
-            File.WriteAllText(Path.Combine(directory, "metadata.json"), JsonSerializer.Serialize(transfer));
+            var transfer = new Transfer(upload.Id, upload.RecipientId, upload.SenderName, upload.Name, upload.Size,
+                default, BatchId: upload.BatchId, SenderId: upload.SenderId);
             lock (_gate)
             {
-                Directory.Move(directory, TransferDirectory(id));
-                _transfers.Add(id, transfer);
+                CommitTransfer(directory, transfer);
                 _reservedBytes -= upload.Size;
             }
         }

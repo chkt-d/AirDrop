@@ -242,6 +242,9 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 .preview-arrow.next svg { rotate: -90deg; }
 .preview-download { display: grid; margin: 4px -8px -8px; padding: 8px; overflow: clip; }
 .preview-download a { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.photo-save-dialog .preview-image img { max-height: min(45svh, max(80px, calc(85svh - 300px))); }
+.photo-save-dialog .preview-download { gap: 8px; }
+.photo-save-dialog .preview-download p { margin: 0; font-size: .85rem; text-align: center; }
 .shortcut-settings { display: grid; gap: 12px; margin-block: 16px; }
 .shortcut-settings .link { justify-self: center; margin: 0; }
 .shortcut-settings input { padding-right: 10px; text-overflow: ellipsis; }

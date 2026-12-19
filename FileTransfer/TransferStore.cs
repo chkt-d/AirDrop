@@ -18,7 +18,8 @@ internal sealed record TextSummary(string Preview, bool Truncated)
 
 internal sealed record Transfer(
     Guid Id, Guid RecipientId, string SenderName, string Name, long Size, DateTimeOffset SentAt,
-    TextSummary? Message = null, Guid? BatchId = null);
+    TextSummary? Message = null, Guid? BatchId = null, Guid? SenderId = null,
+    DateTimeOffset? AutoBatchStartedAt = null, Guid? ShortcutRunId = null);
 
 internal sealed partial class TransferStore
 {
@@ -112,8 +113,16 @@ internal sealed partial class TransferStore
     public Transfer[] GetInbox(Guid deviceId)
     {
         lock (_gate)
-            return _transfers.Values.Where(transfer => transfer.RecipientId == deviceId)
-                .OrderByDescending(transfer => transfer.SentAt).ToArray();
+        {
+            var inbox = _transfers.Values.Where(transfer => transfer.RecipientId == deviceId).ToArray();
+            var autoBatchCounts = inbox.Where(transfer => transfer.AutoBatchStartedAt.HasValue)
+                .CountBy(transfer => transfer.BatchId!.Value).ToDictionary();
+            return inbox.OrderByDescending(transfer => transfer.SentAt)
+                .Select(transfer => transfer.AutoBatchStartedAt.HasValue && autoBatchCounts[transfer.BatchId!.Value] == 1
+                    ? transfer with { BatchId = null }
+                    : transfer)
+                .ToArray();
+        }
     }
 
     public Transfer[] GetBatch(Guid id, Guid deviceId)
@@ -124,7 +133,7 @@ internal sealed partial class TransferStore
     }
 
     public async Task<Transfer?> SaveAsync(Device sender, Guid recipientId, string name, long length,
-        Stream source, CancellationToken cancellationToken, TextSummary? message = null)
+        Stream source, CancellationToken cancellationToken, TextSummary? message = null, Guid? shortcutRunId = null)
     {
         lock (_gate)
         {
@@ -133,7 +142,8 @@ internal sealed partial class TransferStore
             _reservedBytes += length;
         }
 
-        var transfer = new Transfer(Guid.NewGuid(), recipientId, sender.Name, name, length, DateTimeOffset.UtcNow, message);
+        var transfer = new Transfer(Guid.NewGuid(), recipientId, sender.Name, name, length, default, message,
+            SenderId: sender.Id, ShortcutRunId: shortcutRunId);
         var staging = Path.Combine(_transfersPath, ".pending-" + transfer.Id.ToString("N"));
         try
         {
@@ -141,16 +151,11 @@ internal sealed partial class TransferStore
             await using (var output = File.Create(Path.Combine(staging, "content")))
                 await source.CopyToAsync(output, cancellationToken);
 
-            await File.WriteAllTextAsync(Path.Combine(staging, "metadata.json"),
-                JsonSerializer.Serialize(transfer), cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-
             lock (_gate)
             {
-                Directory.Move(staging, TransferDirectory(transfer.Id));
-                _transfers.Add(transfer.Id, transfer);
+                cancellationToken.ThrowIfCancellationRequested();
+                return CommitTransfer(staging, transfer);
             }
-            return transfer;
         }
         finally
         {
@@ -159,6 +164,38 @@ internal sealed partial class TransferStore
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
         }
+    }
+
+    // Called with _gate held so concurrent completions see the same batch assignment.
+    private Transfer CommitTransfer(string directory, Transfer transfer)
+    {
+        transfer = transfer with { SentAt = DateTimeOffset.UtcNow };
+        if (transfer.BatchId is null && transfer.Message is null)
+        {
+            var fromSameSender = _transfers.Values.Where(item =>
+                item.SenderId == transfer.SenderId && item.RecipientId == transfer.RecipientId);
+            if (transfer.ShortcutRunId is Guid runId)
+            {
+                var existing = fromSameSender.FirstOrDefault(item => item.ShortcutRunId == runId);
+                transfer = transfer with { BatchId = existing?.BatchId ?? transfer.Id };
+            }
+            else
+            {
+                var cutoff = transfer.SentAt.AddMinutes(-1);
+                var existing = fromSameSender.FirstOrDefault(item =>
+                    item.AutoBatchStartedAt >= cutoff && item.AutoBatchStartedAt <= transfer.SentAt);
+                transfer = transfer with
+                {
+                    BatchId = existing?.BatchId ?? transfer.Id,
+                    AutoBatchStartedAt = existing?.AutoBatchStartedAt ?? transfer.SentAt
+                };
+            }
+        }
+
+        File.WriteAllText(Path.Combine(directory, "metadata.json"), JsonSerializer.Serialize(transfer));
+        Directory.Move(directory, TransferDirectory(transfer.Id));
+        _transfers.Add(transfer.Id, transfer);
+        return transfer;
     }
 
     public (Stream Stream, string Name)? OpenDownload(Guid id, Guid deviceId, bool fileOnly = false)

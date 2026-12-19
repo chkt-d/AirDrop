@@ -23,7 +23,8 @@ const offline = `<!doctype html>
 </html>`
 
 self.addEventListener('fetch', event => {
-  if (event.request.mode !== 'navigate') return
+  const { pathname } = new URL(event.request.url)
+  if (event.request.mode !== 'navigate' || pathname !== '/') return
   event.respondWith(fetch(event.request).catch(() => new Response(offline, {
     status: 503,
     headers: { 'Content-Type': 'text/html; charset=utf-8' },

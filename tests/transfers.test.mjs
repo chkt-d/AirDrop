@@ -163,6 +163,8 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   }
   assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3) })).status, 507)
 
+  const ordinary = inbox.find(item => item.name === file.name && !item.message)
+  assert.equal((await receiver.post('transfers/' + ordinary.id + '/delete', { confirm: 'delete' })).status, 204)
   assert.equal((await sender.post('shortcuts/access', { recipientId }, false)).status, 400)
   assert.equal((await sender.post('shortcuts/access', { recipientId: sender.id })).status, 400)
   const { key } = await (await sender.post('shortcuts/access', { recipientId })).json()
@@ -181,6 +183,64 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
   const { id: shortcutId } = await sent.json()
   assert.equal(await (await receiver.get('transfers/' + shortcutId)).text(), 'from iPhone')
   assert.equal((await sender.get('transfers/' + shortcutId)).status, 404)
+
+  const inboxFile = async id => (await (await receiver.get('inbox')).json()).find(item => item.id === id)
+  assert.equal((await inboxFile(shortcutId)).batchId, null)
+  const { id: nearbyId } = await (await shortcutSend({ headers })).json()
+  assert.equal((await inboxFile(shortcutId)).batchId, (await inboxFile(nearbyId)).batchId)
+  assert.ok((await inboxFile(shortcutId)).batchId)
+  assert.equal((await receiver.get('batches/' + (await inboxFile(shortcutId)).batchId + '/zip')).status, 200)
+
+  const makeBatch = headers => fetch(server.url + '/api/shortcuts/batch', { method: 'POST', headers })
+  assert.equal((await makeBatch()).status, 401)
+  const batchResponse = await makeBatch(headers)
+  assert.equal(batchResponse.status, 200)
+  const runId = await batchResponse.text()
+  const photoBody = new FormData()
+  const photo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=', 'base64')
+  photoBody.set('file', new File([photo], 'photo.png'))
+  photoBody.set('batchId', 'invalid')
+  assert.equal((await shortcutSend({ headers, body: photoBody })).status, 400)
+  photoBody.set('batchId', runId)
+  const firstPhoto = await shortcutSend({ headers, body: photoBody })
+  assert.equal(firstPhoto.status, 201)
+  const { id: photoId } = await firstPhoto.json()
+  const photoBatch = (await inboxFile(photoId)).batchId
+  assert.ok(photoBatch)
+  assert.notEqual(photoBatch, (await inboxFile(shortcutId)).batchId)
+
+  await server.stop()
+  server = null
+  const earlier = new Date(Date.now() - 61_000).toISOString()
+  for (const id of [shortcutId, nearbyId, photoId]) {
+    const metadataPath = join(storage, 'transfers', id.replaceAll('-', ''), 'metadata.json')
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'))
+    metadata.SentAt = earlier
+    if (metadata.AutoBatchStartedAt) metadata.AutoBatchStartedAt = earlier
+    await writeFile(metadataPath, JSON.stringify(metadata))
+  }
+  server = await start(storage)
+  const { id: laterId } = await (await shortcutSend({ headers })).json()
+  assert.equal((await inboxFile(laterId)).batchId, null)
+  const { id: laterPhotoId } = await (await shortcutSend({ headers, body: photoBody })).json()
+  assert.equal((await inboxFile(laterPhotoId)).batchId, photoBatch)
+  photoBody.set('batchId', await (await makeBatch(headers)).text())
+  const { id: otherRunId } = await (await shortcutSend({ headers, body: photoBody })).json()
+  assert.notEqual((await inboxFile(otherRunId)).batchId, photoBatch)
+  const thirdSender = await pair('Other phone')
+  const otherKey = await (await thirdSender.post('shortcuts/access', { recipientId })).json()
+  photoBody.set('batchId', runId)
+  const otherHeaders = { 'X-Peredai-Shortcut': otherKey.key }
+  const { id: otherSenderId } = await (await shortcutSend({ headers: otherHeaders, body: photoBody })).json()
+  assert.notEqual((await inboxFile(otherSenderId)).batchId, photoBatch)
+  const { id: otherNearbyId } = await (await shortcutSend({ headers: otherHeaders })).json()
+  assert.equal((await inboxFile(otherNearbyId)).batchId, null)
+  const download = await receiver.get('transfers/' + photoId)
+  assert.equal(download.headers.get('content-type'), 'image/png')
+  assert.match(download.headers.get('content-disposition'), /^attachment;.*photo\.png/)
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), photo)
+  assert.equal((await receiver.get('transfers/' + photoId + '/preview')).headers.get('content-type'), 'image/png')
+
   assert.equal((await sender.post('shortcuts/revoke', { confirm: 'revoke' })).status, 204)
   assert.equal((await shortcutSend({ headers })).status, 401)
 })

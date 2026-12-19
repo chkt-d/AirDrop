@@ -120,7 +120,10 @@ paired.MapGet("/inbox", (HttpContext context) =>
     var device = CurrentDevice(context);
     return device is null
         ? Results.Unauthorized()
-        : Results.Ok(store.GetInbox(device.Id));
+        : Results.Ok(store.GetInbox(device.Id).Select(file => new
+        {
+            file.Id, file.RecipientId, file.SenderName, file.Name, file.Size, file.SentAt, file.Message, file.BatchId
+        }));
 });
 
 paired.MapGet("/shortcuts/access", (HttpContext context) =>
@@ -141,6 +144,11 @@ paired.MapPost("/shortcuts/revoke", ([FromForm] string confirm, HttpContext cont
     return Results.NoContent();
 });
 
+api.MapPost("/shortcuts/batch", (HttpContext context) =>
+    store.AuthenticateShortcut(context.Request.Headers["X-Peredai-Shortcut"].ToString()) is null
+        ? Error("Ключ команды недействителен. Выпусти новый в «Передай».", 401)
+        : Results.Text(Guid.NewGuid().ToString("D")));
+
 api.MapPost("/shortcuts/send", async (HttpContext context) =>
 {
     var access = store.AuthenticateShortcut(context.Request.Headers["X-Peredai-Shortcut"].ToString());
@@ -153,9 +161,16 @@ api.MapPost("/shortcuts/send", async (HttpContext context) =>
     var file = form.Files.GetFile("file");
     if (file is null || form.Files.Count != 1 || file.Length is <= 0 or > maxFileSize)
         return Error("Добавь один непустой файл до 1 ГиБ в поле file.", 400);
+    Guid? shortcutRunId = null;
+    if (form.TryGetValue("batchId", out var value))
+    {
+        if (value.Count != 1 || !Guid.TryParseExact(value.ToString().Trim(), "D", out var id) || id == Guid.Empty)
+            return Error("В поле batchId подставь ответ запроса, который создаёт пачку перед повтором.", 400);
+        shortcutRunId = id;
+    }
 
     var (sender, recipientId) = access.Value;
-    var transfer = await SaveFile(sender, recipientId, file, context.RequestAborted);
+    var transfer = await SaveFile(sender, recipientId, file, context.RequestAborted, shortcutRunId);
     return TransferResult(transfer);
 });
 
@@ -267,20 +282,8 @@ paired.MapGet("/transfers/{id:guid}/preview", (Guid id, HttpContext context) =>
     if (file is null) return Results.NotFound();
 
     var (stream, name) = file.Value;
-    var type = Path.GetExtension(name).ToLowerInvariant() switch
-    {
-        ".jpg" or ".jpeg" => "image/jpeg",
-        ".png" => "image/png",
-        ".webp" => "image/webp",
-        ".gif" => "image/gif",
-        ".avif" => "image/avif",
-        ".bmp" => "image/bmp",
-        ".heic" => "image/heic",
-        ".heif" => "image/heif",
-        ".tiff" or ".tif" => "image/tiff",
-        ".pdf" => "application/pdf",
-        _ => null
-    };
+    var type = ImageContentType(name) ??
+        (Path.GetExtension(name).Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "application/pdf" : null);
     if (type is null)
     {
         stream.Dispose();
@@ -299,9 +302,10 @@ paired.MapGet("/transfers/{id:guid}", (Guid id, HttpContext context) =>
         return Results.Unauthorized();
 
     var download = store.OpenDownload(id, device.Id);
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
     return download is null
         ? Results.NotFound()
-        : Results.File(download.Value.Stream, "application/octet-stream", download.Value.Name,
+        : Results.File(download.Value.Stream, ImageContentType(download.Value.Name) ?? "application/octet-stream", download.Value.Name,
             enableRangeProcessing: true);
 });
 
@@ -323,14 +327,30 @@ app.Run();
 Device? CurrentDevice(HttpContext context) =>
     context.Features.Get<Device>() ?? store.Authenticate(context.Request.Cookies[deviceCookie]);
 
-async Task<Transfer?> SaveFile(Device sender, Guid recipientId, IFormFile file, CancellationToken cancellationToken)
+static string? ImageContentType(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+{
+    ".jpg" or ".jpeg" => "image/jpeg",
+    ".png" => "image/png",
+    ".webp" => "image/webp",
+    ".gif" => "image/gif",
+    ".avif" => "image/avif",
+    ".bmp" => "image/bmp",
+    ".heic" => "image/heic",
+    ".heif" => "image/heif",
+    ".tiff" or ".tif" => "image/tiff",
+    _ => null
+};
+
+async Task<Transfer?> SaveFile(Device sender, Guid recipientId, IFormFile file, CancellationToken cancellationToken,
+    Guid? shortcutRunId = null)
 {
     var name = Path.GetFileName(file.FileName.Replace('\\', '/'));
     name = new string(name.Where(character => !char.IsControl(character)).Take(180).ToArray()).Trim();
     if (name is "" or "." or "..") name = "file";
 
     await using var source = file.OpenReadStream();
-    return await store.SaveAsync(sender, recipientId, name, file.Length, source, cancellationToken);
+    return await store.SaveAsync(sender, recipientId, name, file.Length, source, cancellationToken,
+        shortcutRunId: shortcutRunId);
 }
 
 static IResult TransferResult(Transfer? transfer) => transfer is null
