@@ -160,11 +160,12 @@ internal sealed partial class TransferStore
         }
     }
 
-    public (Stream Stream, string Name)? OpenDownload(Guid id, Guid deviceId)
+    public (Stream Stream, string Name)? OpenDownload(Guid id, Guid deviceId, bool fileOnly = false)
     {
         lock (_gate)
         {
-            if (!_transfers.TryGetValue(id, out var transfer) || transfer.RecipientId != deviceId)
+            if (!_transfers.TryGetValue(id, out var transfer) || transfer.RecipientId != deviceId ||
+                (fileOnly && transfer.Message is not null))
                 return null;
 
             var content = Path.Combine(TransferDirectory(id), "content");

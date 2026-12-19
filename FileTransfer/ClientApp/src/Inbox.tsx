@@ -4,6 +4,7 @@ import { Dialog } from './Help'
 import { FileInfo, formatSize } from './FileInfo'
 import { Icon } from './Icon'
 import { Message } from './Message'
+import { FilePreview, PreviewButton } from './FilePreview'
 import { GlassButton } from './liquid-glass/glass-button'
 
 type InboxProps = {
@@ -26,6 +27,8 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
   const [confirm, setConfirm] = useState<Transfer | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [openBatch, setOpenBatch] = useState<string | null>(null)
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const preview = files.find(file => file.id === previewId)
   const groups = new Map<string, Transfer[]>()
   for (const file of files) {
     if (file.batchId) groups.set(file.batchId, [...(groups.get(file.batchId) ?? []), file])
@@ -95,6 +98,7 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
                   <>
                     <FileInfo name={file.name} size={file.size}>{details}</FileInfo>
                     <div className="actions">
+                      <PreviewButton file={file} onOpen={setPreviewId} />
                       <a className="icon-button download" href={downloadUrl(file.id)} download
                         title="Скачать" aria-label={`Скачать ${file.name}`}>
                         <Icon name="download" />
@@ -116,8 +120,10 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
       )}
       {openBatch && groups.has(openBatch) && (
         <BatchDialog id={openBatch} files={groups.get(openBatch)!} onClose={() => setOpenBatch(null)}
+          onPreview={setPreviewId}
           onDelete={file => { setOpenBatch(null); setConfirm(file) }} />
       )}
+      {preview && <FilePreview key={preview.id} file={preview} onClose={() => setPreviewId(null)} />}
       {confirm && (
         <Dialog title={confirm.message ? 'Удалить сообщение?' : 'Удалить файл?'} onClose={() => setConfirm(null)}>
           <p>{confirm.message
@@ -133,8 +139,9 @@ export function Inbox({ files, refreshing, onRefresh, onDelete }: InboxProps) {
   )
 }
 
-function BatchDialog({ id, files, onClose, onDelete }: {
+function BatchDialog({ id, files, onClose, onDelete, onPreview }: {
   id: string; files: Transfer[]; onClose: () => void; onDelete: (file: Transfer) => void
+  onPreview: (id: string) => void
 }) {
   const [unselected, setUnselected] = useState(() => new Set<string>())
   const chosen = files.filter(file => !unselected.has(file.id))
@@ -169,6 +176,7 @@ function BatchDialog({ id, files, onClose, onDelete }: {
                 }} />
               <FileInfo name={file.name} size={file.size} />
             </label>
+            <PreviewButton file={file} onOpen={onPreview} />
             <a className="icon-button download" href={downloadUrl(file.id)} download
               title="Скачать" aria-label={`Скачать ${file.name}`}><Icon name="download" /></a>
             <button type="button" className="icon-button delete" aria-label={`Удалить ${file.name}`}

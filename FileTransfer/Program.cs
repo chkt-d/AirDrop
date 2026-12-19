@@ -233,6 +233,37 @@ paired.MapGet("/batches/{id:guid}/zip", async (Guid id, HttpContext context) =>
     }
 });
 
+paired.MapGet("/transfers/{id:guid}/preview", (Guid id, HttpContext context) =>
+{
+    var file = store.OpenDownload(id, CurrentDevice(context)!.Id, fileOnly: true);
+    if (file is null) return Results.NotFound();
+
+    var (stream, name) = file.Value;
+    var type = Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        ".avif" => "image/avif",
+        ".bmp" => "image/bmp",
+        ".heic" => "image/heic",
+        ".heif" => "image/heif",
+        ".tiff" or ".tif" => "image/tiff",
+        ".pdf" => "application/pdf",
+        _ => null
+    };
+    if (type is null)
+    {
+        stream.Dispose();
+        return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+    }
+
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
+    return Results.File(stream, type, enableRangeProcessing: true);
+});
+
 paired.MapGet("/transfers/{id:guid}", (Guid id, HttpContext context) =>
 {
     var device = CurrentDevice(context);

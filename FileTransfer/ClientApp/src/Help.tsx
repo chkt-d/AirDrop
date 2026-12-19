@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import { GlassButton } from './liquid-glass/glass-button'
 
@@ -34,13 +34,14 @@ function showDialog(node: HTMLDialogElement | null) {
   node.querySelector('h2')?.focus({ preventScroll: true })
 }
 
-type DialogProps = { title: string; children: ReactNode; onClose: () => void }
+type DialogProps = { title: string; children: ReactNode; onClose: () => void; className?: string }
 
-export function Dialog({ title, children, onClose }: DialogProps) {
+export function Dialog({ title, children, onClose, className }: DialogProps) {
+  const titleId = useId()
   return (
-    <dialog ref={showDialog} aria-labelledby="dialog-title" onClose={onClose}>
+    <dialog ref={showDialog} aria-labelledby={titleId} className={className} onClose={onClose}>
       <div className="dialog-heading">
-        <h2 id="dialog-title" tabIndex={-1}>{title}</h2>
+        <h2 id={titleId} tabIndex={-1}>{title}</h2>
         <form method="dialog">
           <GlassButton type="submit" className="dialog-close" material="tinted" pull={false} aria-label="Закрыть">
             <Icon name="close" size={22} />
