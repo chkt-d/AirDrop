@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 
-internal sealed record UploadInfo(Guid Id, Guid SenderId, Guid RecipientId, string SenderName, string Name, long Size);
+internal sealed record UploadInfo(Guid Id, Guid SenderId, Guid RecipientId, string SenderName, string Name, long Size, Guid? BatchId = null);
 internal sealed record UploadStatus(long Offset, string[] Hashes, bool Complete);
 internal sealed class UploadError(string message, int status) : Exception(message)
 {
@@ -60,7 +60,7 @@ internal sealed partial class TransferStore
         return upload?.SenderId == senderId ? upload : null;
     }
 
-    public async Task<UploadStatus> StartUploadAsync(Guid id, Device sender, Guid recipientId, string name, long size)
+    public async Task<UploadStatus> StartUploadAsync(Guid id, Device sender, Guid recipientId, string name, long size, Guid? batchId)
     {
         if (id == Guid.Empty || size is <= 0 or > MaxUploadSize || recipientId == sender.Id || FindDevice(recipientId) is null)
             throw new UploadError("Проверь получателя и размер файла. Максимум — 1 ГиБ.", 400);
@@ -90,7 +90,7 @@ internal sealed partial class TransferStore
             try
             {
                 Directory.CreateDirectory(directory);
-                var upload = new UploadInfo(id, sender.Id, recipientId, sender.Name, name, size);
+                var upload = new UploadInfo(id, sender.Id, recipientId, sender.Name, name, size, batchId == Guid.Empty ? null : batchId);
                 File.WriteAllText(Path.Combine(directory, "upload.json"), JsonSerializer.Serialize(upload));
                 using (File.Create(Path.Combine(directory, "content"))) { }
                 return new UploadStatus(0, [], false);
@@ -173,7 +173,7 @@ internal sealed partial class TransferStore
             var directory = UploadDirectory(id);
             if (new FileInfo(Path.Combine(directory, "content")).Length != upload.Size)
                 throw new UploadError("Файл загружен не полностью.", 409);
-            var transfer = new Transfer(upload.Id, upload.RecipientId, upload.SenderName, upload.Name, upload.Size, DateTimeOffset.UtcNow);
+            var transfer = new Transfer(upload.Id, upload.RecipientId, upload.SenderName, upload.Name, upload.Size, DateTimeOffset.UtcNow, BatchId: upload.BatchId);
             File.WriteAllText(Path.Combine(directory, "metadata.json"), JsonSerializer.Serialize(transfer));
             lock (_gate)
             {

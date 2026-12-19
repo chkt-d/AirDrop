@@ -72,7 +72,7 @@ const maxLength = 10000
 
 type SendProps = {
   devices: Device[]
-  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<string | null>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void, batchId?: string) => Promise<string | null>
 }
 
 type SelectedFile = {
@@ -81,6 +81,7 @@ type SelectedFile = {
   status: 'ready' | 'sending' | 'sent' | 'error'
   progress: number
   error?: string
+  batchId?: string
 }
 
 export function SendForm({ devices, onSend }: SendProps) {
@@ -103,16 +104,18 @@ export function SendForm({ devices, onSend }: SendProps) {
       if (writing) {
         if (await onSend(selected, text, () => {}) === null) setText('')
       } else {
-        const queue = files.filter(item => item.status !== 'sent')
+        const remaining = files.filter(item => item.status !== 'sent')
+        const newBatchId = remaining.length > 1 ? crypto.randomUUID() : undefined
+        const queue = remaining.map(item => ({ ...item, batchId: item.batchId ?? newBatchId }))
         let next = 0
         async function sendNext() {
           while (next < queue.length) {
             const item = queue[next++]
             const update = (changes: Partial<SelectedFile>) => setFiles(current =>
               current.map(entry => entry.id === item.id ? { ...entry, ...changes } : entry))
-            update({ status: 'sending', error: undefined })
+            update({ status: 'sending', error: undefined, batchId: item.batchId })
             try {
-              const error = await onSend(selected!, item.file, progress => update({ progress }))
+              const error = await onSend(selected!, item.file, progress => update({ progress }), item.batchId)
               update(error ? { status: 'error', error } : { status: 'sent', progress: 1 })
             } catch {
               update({ status: 'error', error: 'Не удалось отправить файл. Попробуй ещё раз.' })
@@ -136,7 +139,7 @@ export function SendForm({ devices, onSend }: SendProps) {
           <select name="recipientId" value={selected?.id ?? ''} required
             onChange={event => {
               setRecipient(event.currentTarget.value)
-              setFiles(current => current.map(item => ({ ...item, status: 'ready', progress: 0, error: undefined })))
+              setFiles(current => current.map(item => ({ ...item, status: 'ready', progress: 0, error: undefined, batchId: undefined })))
             }}
             disabled={pending || !devices.length}>
             <option value="" disabled>{devices.length ? 'Выбери устройство' : 'Нет других устройств'}</option>

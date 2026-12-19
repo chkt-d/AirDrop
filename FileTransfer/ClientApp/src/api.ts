@@ -15,6 +15,7 @@ export type Transfer = {
   size: number
   sentAt: string
   message?: { preview: string; truncated: boolean } | null
+  batchId?: string | null
 }
 
 export type Payload = File | string
@@ -48,13 +49,14 @@ export const listDevices = (signal: AbortSignal) => request<Device[]>('/devices'
 export const listInbox = (signal: AbortSignal) => request<Transfer[]>('/inbox', { signal })
 export const pairDevice = (token: Session['token'], body: FormData) => post<void>('/devices', token, body)
 export const downloadUrl = (id: string) => `/api/transfers/${encodeURIComponent(id)}`
+export const batchZipUrl = (id: string) => `/api/batches/${encodeURIComponent(id)}/zip`
 
 const chunkSize = 4 * 1024 * 1024
 const activeUploadKeys = new Set<string>()
 type UploadStatus = { offset: number; hashes: string[]; complete: boolean }
 
 export async function sendTransfer(token: Session['token'], senderId: string, recipientId: string, payload: Payload,
-  onProgress: (progress: number) => void) {
+  onProgress: (progress: number) => void, batchId?: string) {
   if (typeof payload !== 'string') {
     const sample = new Blob([payload.slice(0, 65536), payload.slice(Math.max(0, payload.size - 65536))])
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', await sample.arrayBuffer()))
@@ -71,16 +73,18 @@ export async function sendTransfer(token: Session['token'], senderId: string, re
     }
     activeUploadKeys.add(key)
     try {
-      let id = localStorage.getItem(key)
-      if (!id) {
-        id = crypto.randomUUID()
-        localStorage.setItem(key, id)
-      }
+      const saved = localStorage.getItem(key)
+      const upload: { id: string; batchId?: string } = saved
+        ? saved.startsWith('{') ? JSON.parse(saved) as { id: string; batchId?: string } : { id: saved }
+        : { id: crypto.randomUUID(), batchId }
+      if (!saved) localStorage.setItem(key, JSON.stringify(upload))
+      const { id } = upload
       const path = `/uploads/${id}`
       const start = new FormData()
       start.set('recipientId', recipientId)
       start.set('name', payload.name)
       start.set('size', String(payload.size))
+      if (upload.batchId) start.set('batchId', upload.batchId)
       const status = await post<UploadStatus>(path, token, start)
       for (let index = 0; index < status.hashes.length; index++) {
         const bytes = await payload.slice(index * chunkSize, Math.min((index + 1) * chunkSize, payload.size)).arrayBuffer()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -109,9 +109,11 @@ test('Transfers preserve legacy files, isolate recipients and keep text after re
   const uploadPath = 'uploads/' + uploadId
   const first = Buffer.alloc(4 * 1024 * 1024, 97)
   const last = Buffer.from('last chunk')
-  const fields = { recipientId, name: 'large.bin', size: String(first.length + last.length) }
+  const batchId = randomUUID()
+  const fields = { recipientId, name: 'large.bin', size: String(first.length + last.length), batchId }
   assert.equal((await sender.post(uploadPath, fields, false)).status, 400)
   assert.equal((await sender.post(uploadPath, fields)).status, 200)
+  assert.equal((await sender.post(uploadPath, { ...fields, batchId: randomUUID() })).status, 200)
   assert.equal((await receiver.post(uploadPath, { ...fields, recipientId: sender.id })).status, 409)
   assert.equal((await sender.post(uploadPath + '/chunk', {
     offset: '0', chunk: new File([first], 'chunk'),
@@ -133,6 +135,26 @@ test('Transfers preserve legacy files, isolate recipients and keep text after re
   assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 200)
   assert.equal((await (await sender.post(uploadPath, fields)).json()).complete, true)
   assert.deepEqual(Buffer.from(await (await receiver.get('transfers/' + uploadId)).arrayBuffer()), Buffer.concat([first, last]))
+  const anotherId = randomUUID()
+  const anotherPath = 'uploads/' + anotherId
+  assert.equal((await sender.post(anotherPath, { ...fields, size: '4' })).status, 200)
+  assert.equal((await sender.post(anotherPath + '/chunk', { offset: '0', chunk: new File(['test'], 'chunk') })).status, 200)
+  assert.equal((await sender.post(anotherPath + '/complete', { confirm: 'complete' })).status, 200)
+  await server.stop()
+  server = await start(storage)
+  const batchFiles = (await (await receiver.get('inbox')).json()).filter(item => item.batchId === batchId)
+  assert.equal(batchFiles.length, 2)
+  assert.equal((await fetch(server.url + '/api/batches/' + batchId + '/zip')).status, 401)
+  assert.equal((await sender.get('batches/' + batchId + '/zip')).status, 404)
+  const zip = await receiver.get('batches/' + batchId + '/zip')
+  assert.equal(zip.status, 200)
+  const zipPath = join(storage, 'result.zip')
+  await writeFile(zipPath, Buffer.from(await zip.arrayBuffer()))
+  execFileSync('python', ['-c', `import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    assert set(archive.namelist()) == {'large.bin', 'large (2).bin'}
+    assert archive.read('large.bin') == b'a' * (4 * 1024 * 1024) + b'last chunk'
+    assert archive.read('large (2).bin') == b'test'`, zipPath])
   assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3 + 1) })).status, 400)
   for (let index = 0; index < 9; index++) {
     assert.equal((await sender.post('uploads/' + randomUUID(), { ...fields, size: String(1024 ** 3) })).status, 200)

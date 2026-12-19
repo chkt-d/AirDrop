@@ -117,11 +117,11 @@ export function App() {
     }
   }
 
-  async function send(recipient: Device, payload: Payload, onProgress: (progress: number) => void): Promise<string | null> {
+  async function send(recipient: Device, payload: Payload, onProgress: (progress: number) => void, batchId?: string): Promise<string | null> {
     if (!session?.device) return 'Подключи это устройство заново.'
     setNotice(null)
     try {
-      await sendTransfer(session.token, session.device.id, recipient.id, payload, onProgress)
+      await sendTransfer(session.token, session.device.id, recipient.id, payload, onProgress, batchId)
       if (typeof payload === 'string') {
         const sent = webLink(payload) ? 'Ссылка отправлена' : 'Текст отправлен'
         setNotice({ message: `${sent} на «${recipient.name}».`, kind: 'sent' })
@@ -203,7 +203,7 @@ type WorkspaceProps = {
   syncError: string
   refreshing: boolean
   onRefresh: () => void
-  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void) => Promise<string | null>
+  onSend: (recipient: Device, payload: Payload, onProgress: (progress: number) => void, batchId?: string) => Promise<string | null>
   onDelete: (file: Transfer) => Promise<void>
 }
 

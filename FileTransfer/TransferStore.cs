@@ -18,7 +18,7 @@ internal sealed record TextSummary(string Preview, bool Truncated)
 
 internal sealed record Transfer(
     Guid Id, Guid RecipientId, string SenderName, string Name, long Size, DateTimeOffset SentAt,
-    TextSummary? Message = null);
+    TextSummary? Message = null, Guid? BatchId = null);
 
 internal sealed partial class TransferStore
 {
@@ -113,6 +113,13 @@ internal sealed partial class TransferStore
         lock (_gate)
             return _transfers.Values.Where(transfer => transfer.RecipientId == deviceId)
                 .OrderByDescending(transfer => transfer.SentAt).ToArray();
+    }
+
+    public Transfer[] GetBatch(Guid id, Guid deviceId)
+    {
+        lock (_gate)
+            return _transfers.Values.Where(transfer => transfer.RecipientId == deviceId && transfer.BatchId == id)
+                .OrderBy(transfer => transfer.SentAt).ThenBy(transfer => transfer.Id).ToArray();
     }
 
     public async Task<Transfer?> SaveAsync(Device sender, Guid recipientId, string name, long length,

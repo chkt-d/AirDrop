@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.IO.Compression;
 using System.Text;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
@@ -165,9 +166,9 @@ paired.MapPost("/transfers", async (
 });
 
 paired.MapPost("/uploads/{id:guid}", async (Guid id, [FromForm] Guid recipientId, [FromForm] string name,
-    [FromForm] long size, HttpContext context) =>
+    [FromForm] long size, [FromForm] Guid? batchId, HttpContext context) =>
 {
-    try { return Results.Ok(await store.StartUploadAsync(id, CurrentDevice(context)!, recipientId, name, size)); }
+    try { return Results.Ok(await store.StartUploadAsync(id, CurrentDevice(context)!, recipientId, name, size, batchId)); }
     catch (UploadError error) { return Error(error.Message, error.Status); }
 });
 
@@ -187,6 +188,49 @@ paired.MapPost("/uploads/{id:guid}/complete", async (Guid id, [FromForm] string 
         return Results.Ok(new { id });
     }
     catch (UploadError error) { return Error(error.Message, error.Status); }
+});
+
+paired.MapGet("/batches/{id:guid}/zip", async (Guid id, HttpContext context) =>
+{
+    var device = CurrentDevice(context)!;
+    var files = store.GetBatch(id, device.Id);
+    if (files.Length == 0) return Results.NotFound();
+
+    var temporaryPath = Path.GetTempFileName();
+    FileStream? output = null;
+    var transferred = false;
+    try
+    {
+        output = new FileStream(temporaryPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Read,
+            81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        using (var archive = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in files)
+            {
+                var name = file.Name;
+                var stem = Path.GetFileNameWithoutExtension(name);
+                var extension = Path.GetExtension(name);
+                for (var suffix = 2; !names.Add(name); suffix++) name = $"{stem} ({suffix}){extension}";
+                var download = store.OpenDownload(file.Id, device.Id);
+                if (download is null) return Results.NotFound();
+                await using var source = download.Value.Stream;
+                var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+                await using var destination = entry.Open();
+                await source.CopyToAsync(destination, context.RequestAborted);
+            }
+        }
+        output.Position = 0;
+        var result = Results.File(output, "application/zip", "peredai.zip");
+        transferred = true;
+        output = null;
+        return result;
+    }
+    finally
+    {
+        if (output is not null) await output.DisposeAsync();
+        else if (!transferred && File.Exists(temporaryPath)) File.Delete(temporaryPath);
+    }
 });
 
 paired.MapGet("/transfers/{id:guid}", (Guid id, HttpContext context) =>

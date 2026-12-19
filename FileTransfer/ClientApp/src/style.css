@@ -217,6 +217,17 @@ input::placeholder, textarea::placeholder { color: #64758e; opacity: 1; }
 .url-preview svg { margin-right: 5px; vertical-align: -2px; }
 .details { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: .79rem; margin-top: 4px; }
 .actions { display: flex; gap: 4px; margin-right: -6px; }
+.batch-summary { text-align: left; }
+.batch-summary strong { display: block; }
+.batch-files { list-style: none; padding: 0; margin: 18px 0 0; max-height: 34svh; overflow-y: auto; }
+.batch-files li { display: flex; align-items: center; gap: 3px; padding: 10px 0; border-top: 1px solid var(--line); }
+.batch-choice { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; }
+.batch-choice input { flex: none; width: 20px; height: 20px; accent-color: var(--blue); }
+.batch-choice .file-icon { width: 36px; height: 38px; border-radius: 12px; }
+.batch-actions { display: grid; gap: 8px; margin-top: 16px; }
+.batch-action { position: relative; isolation: isolate; min-height: 48px; border-radius: 999px; background-color: #e2edfb; color: #233554; box-shadow: var(--glass); }
+.batch-zip { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 48px; }
+dialog .batch-download-hint { font-size: .79rem; }
 .icon-button { width: 44px; height: 44px; flex: none; border-radius: 50%; color: var(--muted); }
 .download { color: var(--blue); }
 .empty, .connecting { text-align: center; display: flex; gap: 12px; align-items: center; flex-direction: column; justify-content: center; }
