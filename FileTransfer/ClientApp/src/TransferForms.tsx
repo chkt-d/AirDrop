@@ -127,6 +127,7 @@ export function SendForm({ devices, onSend }: SendProps) {
           }
         }
         await Promise.all(Array.from({ length: Math.min(3, queue.length) }, () => sendNext()))
+        setFiles(current => current.every(item => item.status === 'sent') ? [] : current)
       }
     } finally {
       setPending(false)
