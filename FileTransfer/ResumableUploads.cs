@@ -76,6 +76,14 @@ internal sealed partial class TransferStore
             {
                 if (existing.RecipientId != recipientId || existing.Name != name || existing.Size != size)
                     throw new UploadError("Данные файла изменились. Выбери файл заново.", 409);
+                if (!complete && batchId is not null && batchId != Guid.Empty && batchId != existing.BatchId)
+                {
+                    existing = existing with { BatchId = batchId };
+                    var manifest = Path.Combine(UploadDirectory(id), "upload.json");
+                    var temporaryManifest = manifest + ".tmp";
+                    File.WriteAllText(temporaryManifest, JsonSerializer.Serialize(existing));
+                    File.Move(temporaryManifest, manifest, overwrite: true);
+                }
                 return await GetUploadStatusAsync(existing, complete);
             }
             var directory = UploadDirectory(id);

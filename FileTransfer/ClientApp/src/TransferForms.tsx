@@ -107,13 +107,17 @@ export function SendForm({ devices, onSend }: SendProps) {
         const remaining = files.filter(item => item.status !== 'sent')
         const newBatchId = remaining.length > 1 ? crypto.randomUUID() : undefined
         const queue = remaining.map(item => ({ ...item, batchId: item.batchId ?? newBatchId }))
+        const batchByFile = new Map(queue.map(item => [item.id, item.batchId]))
+        setFiles(current => current.map(item => batchByFile.has(item.id)
+          ? { ...item, batchId: batchByFile.get(item.id) }
+          : item))
         let next = 0
         async function sendNext() {
           while (next < queue.length) {
             const item = queue[next++]
             const update = (changes: Partial<SelectedFile>) => setFiles(current =>
               current.map(entry => entry.id === item.id ? { ...entry, ...changes } : entry))
-            update({ status: 'sending', error: undefined, batchId: item.batchId })
+            update({ status: 'sending', error: undefined })
             try {
               const error = await onSend(selected!, item.file, progress => update({ progress }), item.batchId)
               update(error ? { status: 'error', error } : { status: 'sent', progress: 1 })

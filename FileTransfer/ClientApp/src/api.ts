@@ -77,7 +77,8 @@ export async function sendTransfer(token: Session['token'], senderId: string, re
       const upload: { id: string; batchId?: string } = saved
         ? saved.startsWith('{') ? JSON.parse(saved) as { id: string; batchId?: string } : { id: saved }
         : { id: crypto.randomUUID(), batchId }
-      if (!saved) localStorage.setItem(key, JSON.stringify(upload))
+      upload.batchId = batchId ?? upload.batchId
+      localStorage.setItem(key, JSON.stringify(upload))
       const { id } = upload
       const path = `/uploads/${id}`
       const start = new FormData()

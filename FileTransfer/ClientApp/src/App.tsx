@@ -57,9 +57,8 @@ export function App() {
       if (request.signal.aborted) return
       setSyncError('')
       setMailbox(previous => {
-        // Transfer metadata is immutable. Keep the existing UI on unchanged polls.
         if (previous && previous.files.length === files.length && previous.devices.length === devices.length &&
-          files.every((file, i) => file.id === previous.files[i].id) &&
+          files.every((file, i) => file.id === previous.files[i].id && file.batchId === previous.files[i].batchId) &&
           devices.every((item, i) => item.id === previous.devices[i].id && item.name === previous.devices[i].name)
         ) return previous
         return { devices, files }

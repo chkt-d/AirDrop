@@ -110,10 +110,10 @@ test('Transfers preserve legacy files, isolate recipients and keep text after re
   const first = Buffer.alloc(4 * 1024 * 1024, 97)
   const last = Buffer.from('last chunk')
   const batchId = randomUUID()
-  const fields = { recipientId, name: 'large.bin', size: String(first.length + last.length), batchId }
+  const originalFields = { recipientId, name: 'large.bin', size: String(first.length + last.length) }
+  const fields = { ...originalFields, batchId }
   assert.equal((await sender.post(uploadPath, fields, false)).status, 400)
-  assert.equal((await sender.post(uploadPath, fields)).status, 200)
-  assert.equal((await sender.post(uploadPath, { ...fields, batchId: randomUUID() })).status, 200)
+  assert.equal((await sender.post(uploadPath, originalFields)).status, 200)
   assert.equal((await receiver.post(uploadPath, { ...fields, recipientId: sender.id })).status, 409)
   assert.equal((await sender.post(uploadPath + '/chunk', {
     offset: '0', chunk: new File([first], 'chunk'),
@@ -133,7 +133,9 @@ test('Transfers preserve legacy files, isolate recipients and keep text after re
   })).status, 200)
   assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 200)
   assert.equal((await sender.post(uploadPath + '/complete', { confirm: 'complete' })).status, 200)
-  assert.equal((await (await sender.post(uploadPath, fields)).json()).complete, true)
+  assert.equal((await (await sender.post(uploadPath, { ...fields, batchId: randomUUID() })).json()).complete, true)
+  const firstInBatch = (await (await receiver.get('inbox')).json()).filter(item => item.batchId === batchId)
+  assert.deepEqual(firstInBatch.map(item => item.id), [uploadId])
   assert.deepEqual(Buffer.from(await (await receiver.get('transfers/' + uploadId)).arrayBuffer()), Buffer.concat([first, last]))
   const anotherId = randomUUID()
   const anotherPath = 'uploads/' + anotherId
