@@ -3,6 +3,7 @@ import { AnnotationMode, getDocument, GlobalWorkerOptions, type PDFDocumentProxy
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { GlassButton } from './liquid-glass/glass-button'
 import { Icon } from './Icon'
+import { openPdfRanges, pdfRangeSize } from './pdfRanges'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -14,17 +15,27 @@ export default function PdfPreview({ url }: { url: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    const loading = getDocument({ url, disableStream: true, disableAutoFetch: true, useWasm: false })
-    let active = true
-    loading.promise.then(pdf => {
-      if (active) setDocument(pdf)
-    }).catch(() => {
-      if (active) setFailed(true)
-    })
-    return () => {
-      active = false
-      void loading.destroy().catch(() => {})
+    const controller = new AbortController()
+    let loading: ReturnType<typeof getDocument> | undefined
+    function stopLoading() {
+      controller.abort()
+      void loading?.destroy().catch(() => {})
     }
+    function fail() {
+      if (controller.signal.aborted) return
+      setFailed(true)
+      stopLoading()
+    }
+    void (async () => {
+      const source = await openPdfRanges(url, controller, fail)
+      if (controller.signal.aborted) return
+      loading = getDocument({
+        ...source, rangeChunkSize: pdfRangeSize, disableStream: true, disableAutoFetch: true, useWasm: false,
+      })
+      const pdf = await loading.promise
+      if (!controller.signal.aborted) setDocument(pdf)
+    })().catch(fail)
+    return stopLoading
   }, [url])
 
   useEffect(() => {
@@ -56,7 +67,7 @@ export default function PdfPreview({ url }: { url: string }) {
 
   return (
     <>
-      {renderedPage !== pageNumber && <p role="status">Открываем PDF…</p>}
+      {renderedPage !== pageNumber && <p role="status">Загружаем страницу {pageNumber}…</p>}
       <div className="preview-page" hidden={renderedPage !== pageNumber}>
         <canvas ref={canvas} aria-label={`Страница ${pageNumber} PDF`} role="img" />
       </div>
