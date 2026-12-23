@@ -8,6 +8,7 @@ import { GlassTabs } from './liquid-glass/glass-tabs'
 import './liquid-glass/controls.css'
 import { Inbox } from './Inbox'
 import { Help, InstallButton } from './Help'
+import { ThemeButton } from './ThemeButton'
 import { ShortcutSetup } from './ShortcutSetup'
 import { PairingForm, SendForm } from './TransferForms'
 import { webLink } from './webLink'
@@ -160,6 +161,7 @@ export function App() {
           </span>
         )}
         <InstallButton />
+        <ThemeButton />
         <button className="help" type="button" onClick={() => setHelp('guide')} aria-label="Помощь">
           <Icon name="help" size={21} /><span>Помощь</span>
         </button>

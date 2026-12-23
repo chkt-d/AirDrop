@@ -77,6 +77,7 @@ h3 { font-size: 1.08rem; }
   box-shadow: var(--glass);
 }
 .top button { font-size: .91rem; padding-inline: 16px; }
+.top .theme-toggle { width: 44px; padding: 0; flex: none; }
 main { flex: 1; grid-template-columns: minmax(0, 1fr); display: grid; place-items: center; padding: 12px 16px max(calc(var(--bar) - 12px), env(safe-area-inset-bottom)); }
 .sheet, dialog, .toast {
   background: linear-gradient(145deg, #ffffffad, #ffffff61);
@@ -338,24 +339,24 @@ dialog code { font-size: .92em; color: var(--blue); }
   .choose:hover img { transform: translateY(-4px) rotate(-4deg); }
   .choose:hover strong { color: var(--blue); }
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --ink: #edf4ff;
-    --muted: #a7b8cf;
-    --blue: #8bc4ff;
-    --focus: #8bc4ff;
-    --line: #a9c5f02e;
-    --danger: #ff91a4;
-    --rim: inset 0 1px 1px #e0eeff38, inset 0 -1px 1px #9dbcf01c;
-    --glass: var(--rim), 0 1px 3px #0005, 0 6px 20px -8px #0009;
-    --inset: inset 0 1px 4px #0005, 0 1px 1px #c5dfff1a;
-    --glass-fill: #a2bff018;
-    --glass-edge: #c5deff29;
-    --dialog-fill: #192437ed;
-    --field-fill: #080f1c57;
-    background: #0c111c;
-  }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --ink: #edf4ff;
+  --muted: #a7b8cf;
+  --blue: #8bc4ff;
+  --focus: #8bc4ff;
+  --line: #a9c5f02e;
+  --danger: #ff91a4;
+  --rim: inset 0 1px 1px #e0eeff38, inset 0 -1px 1px #9dbcf01c;
+  --glass: var(--rim), 0 1px 3px #0005, 0 6px 20px -8px #0009;
+  --inset: inset 0 1px 4px #0005, 0 1px 1px #c5dfff1a;
+  --glass-fill: #a2bff018;
+  --glass-edge: #c5deff29;
+  --dialog-fill: #192437ed;
+  --field-fill: #080f1c57;
+  background: #0c111c;
+}
+:where(:root[data-theme=dark]) {
   body::before {
     background:
       radial-gradient(ellipse at 17% 83%, #19425595, transparent 54%),
@@ -440,6 +441,8 @@ dialog code { font-size: .92em; color: var(--blue); }
   .dialog-actions > * { font-size: .93rem; padding-inline: 8px; }
 }
 @media (max-width: 380px) {
+  .top { gap: 6px; padding-inline: 12px; }
+  .device { gap: 6px; margin-right: 0; }
   .sheet { padding: 14px; }
   .pairing { padding: 2px; }
   .files .file-icon { display: none; }

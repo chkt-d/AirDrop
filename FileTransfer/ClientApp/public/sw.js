@@ -4,8 +4,17 @@ const offline = `<!doctype html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef5ff">
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0c111c">
+  <meta name="theme-color" content="#eef5ff">
+  <script>
+    (() => {
+      let preference
+      try { preference = localStorage.getItem('peredai-theme') } catch {}
+      const dark = preference === 'dark' ||
+        (preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      document.querySelector('meta[name=theme-color]').content = dark ? '#0c111c' : '#eef5ff'
+    })()
+  </script>
   <title>Передай</title>
   <style>
     body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
@@ -16,12 +25,11 @@ const offline = `<!doctype html>
     p { color: #52657e }
     a { border-radius: 30px; display: block; text-align: center; padding: 14px; color: white;
       text-decoration: none; font-weight: 650; background: linear-gradient(#2979fa,#1056d5) }
-    @media (prefers-color-scheme: dark) {
-      body { background: linear-gradient(140deg,#0c111c,#20354f); color: #edf4ff }
-      main { background: #192437dc; border-color: #c5deff29; box-shadow: 0 20px 60px -16px #000a }
-      p { color: #a7b8cf }
-      a { background: linear-gradient(#1b66d8,#12489e) }
-    }
+    :root[data-theme=dark] { color-scheme: dark }
+    [data-theme=dark] body { background: linear-gradient(140deg,#0c111c,#20354f); color: #edf4ff }
+    [data-theme=dark] main { background: #192437dc; border-color: #c5deff29; box-shadow: 0 20px 60px -16px #000a }
+    [data-theme=dark] p { color: #a7b8cf }
+    [data-theme=dark] a { background: linear-gradient(#1b66d8,#12489e) }
   </style>
   <main>
     <h1>Сервер недоступен</h1>
