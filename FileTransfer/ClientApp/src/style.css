@@ -338,6 +338,80 @@ dialog code { font-size: .92em; color: var(--blue); }
   .choose:hover img { transform: translateY(-4px) rotate(-4deg); }
   .choose:hover strong { color: var(--blue); }
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ink: #edf4ff;
+    --muted: #a7b8cf;
+    --blue: #8bc4ff;
+    --focus: #8bc4ff;
+    --line: #a9c5f02e;
+    --danger: #ff91a4;
+    --rim: inset 0 1px 1px #e0eeff38, inset 0 -1px 1px #9dbcf01c;
+    --glass: var(--rim), 0 1px 3px #0005, 0 6px 20px -8px #0009;
+    --inset: inset 0 1px 4px #0005, 0 1px 1px #c5dfff1a;
+    --glass-fill: #a2bff018;
+    --glass-edge: #c5deff29;
+    --dialog-fill: #192437ed;
+    --field-fill: #080f1c57;
+    background: #0c111c;
+  }
+  body::before {
+    background:
+      radial-gradient(ellipse at 17% 83%, #19425595, transparent 54%),
+      radial-gradient(ellipse at 84% 78%, #2c386b9e, transparent 55%),
+      radial-gradient(ellipse at 47% 44%, #1b2b41 5%, transparent 64%),
+      linear-gradient(135deg, #121c2e, #0c111c 61%, #13182b);
+  }
+  .signal { background: #48d5a5; box-shadow: 0 0 0 4px #48d5a51f; }
+  .offline { background: var(--danger); box-shadow: 0 0 0 4px #ff91a424; }
+  .top button, .secondary, .download, .recipient, .empty > svg {
+    background-color: var(--glass-fill);
+    border-color: var(--glass-edge);
+  }
+  .sheet, dialog, .toast {
+    background-image: linear-gradient(145deg, #8eaee327, #3c53731f);
+    border-color: var(--glass-edge);
+    box-shadow: var(--rim), inset 0 0 14px #b1cdff10, 0 26px 74px -28px #000b, 0 4px 12px #0003;
+  }
+  .sheet { background-color: #101a2b7a; }
+  .beacon::before, .beacon::after {
+    border-color: var(--glass-edge);
+    background: linear-gradient(155deg, #accbff33, #4b8aff24);
+  }
+  .control, .composer, .message-full {
+    background-color: var(--field-fill);
+    border-color: var(--line);
+  }
+  .control:focus-within, .composer:focus-within {
+    border-color: var(--focus);
+    box-shadow: 0 0 0 3px #8bc4ff30;
+  }
+  input::placeholder, textarea::placeholder { color: #97a9c3; }
+  .recipient-icon, .file-icon { background: linear-gradient(140deg, #324e72, #233951); }
+  .recipient select option, .control select option { background: #1d2b42; }
+  .formats [aria-pressed=true]::after { background: var(--blue); }
+  .dropzone { border-color: #7499c48f; background: var(--field-fill); }
+  .dragging { border-color: var(--blue); background: #325f9066; }
+  .file-icon.photo, .file-icon.url { background: #1e454b; color: #8ce2d2; }
+  .file-icon.note { background: #3b365b; color: #cabaff; }
+  .batch-action, .dialog-close { color: var(--ink); background-color: #32455f; }
+  dialog, .toast { background-color: var(--dialog-fill); }
+  dialog::backdrop { background: #0308118c; }
+  .dialog-close { box-shadow: var(--glass), inset 0 -3px 6px #101c3655; }
+  .dialog-close:not([data-glass-ready])::before {
+    background: linear-gradient(155deg, #bacfff39, transparent 52%, #8fbaff23);
+  }
+  dialog p { color: var(--muted); }
+  .primary { background: linear-gradient(#1b66d8, #12489e); }
+  .danger { background: linear-gradient(#b52a48, #8e1834); }
+  .toast > svg { color: #60d9b0; }
+  @media (hover: hover) {
+    .top button:hover, .download:hover, .secondary:hover { background-color: #a2bff02e; }
+    .dialog-close:hover { background-color: #3f5470; }
+    .delete:hover { background: #ff91a41f; }
+  }
+}
 @media (pointer: coarse) { .drag-tip { display: none; } }
 @media (max-width: 560px) {
   #root { --bar: 76px; }

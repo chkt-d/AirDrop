@@ -122,6 +122,39 @@
   outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+@media (prefers-color-scheme: dark) {
+  .views { background: #070e1b70; }
+  .view-lens, .views::before {
+    background-color: #293d57;
+    background-image:
+      radial-gradient(ellipse at 74% 112%, #557fbe57, transparent 56%),
+      linear-gradient(150deg, #93b3df40 2%, #accbff0d 52%, #659fef29 100%);
+    box-shadow:
+      inset 0 1.5px 1px #daebff75, inset 0 -1.5px 1px #adcaff4d,
+      inset 0 -4px 8px #0815295c, inset 0 0 0 1px #adcaff36,
+      0 1px 2px #0006, 0 3px 8px #0005;
+  }
+  .views .count { background: #1857ae; }
+  .send-button {
+    background-color: #1557c2;
+    box-shadow:
+      inset 0 1px 1px #bbd9ff87,
+      inset 0 -2px 3px #001c5a70,
+      inset 0 0 0 1px #74adff57,
+      0 4px 12px -4px #0009;
+  }
+  .send-button:not([data-glass-ready])::after {
+    background:
+      linear-gradient(172deg, #c0dcff33, transparent 36%),
+      radial-gradient(ellipse at 72% 115%, #56c2ff66, transparent 43%),
+      linear-gradient(95deg, #3196ff44, #1a53d30f 48%, #455af25c);
+    box-shadow: inset 0 1px 1px #d6e8ff73, inset 0 -1px 1px #a5c9ff57;
+  }
+  .send-button:disabled:not([aria-busy=true]) {
+    background: linear-gradient(115deg, #2d425f9c, #3c537254, #293d599a);
+    box-shadow: inset 0 0 0 1px #a3c4f22b, inset 0 -3px 6px #101e343d, 0 2px 5px #0003;
+  }
+}
 @media (max-width: 560px) {
   .views { margin-bottom: 18px; }
   .views [role=radio] { font-size: .91rem; gap: 5px; }
